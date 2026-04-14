@@ -1,0 +1,163 @@
+# 日志安全规则
+
+记录敏感信息可导致数据暴露和合规违规。
+
+**规则：**
+
+1. PII 绝不允许被记录入日志——过滤密码、令牌、电子邮件和个人数据。
+2. 必须防止日志注入——在记录之前清理用户输入。
+3. 错误消息不得向用户暴露内部细节——在服务端记录详情，返回通用消息。
+
+---
+
+## 日志中的敏感数据——Medium
+
+**错误：**
+
+```go
+type User struct {
+    ID       string
+    Username string
+    Password string
+    Token    string
+}
+
+func logUserLogin(user *User) {
+    log.Printf("User logged in: %+v\n", user)  // 不要：记录密码和令牌
+}
+```
+
+**正确：**
+
+```go
+import "log/slog"
+
+func logUserLogin(logger *slog.Logger, user *User) {
+    logger.Info("user_login",
+        "user_id", user.ID,
+        "username", user.Username,
+        // 不记录：密码、令牌
+    )
+}
+```
+
+---
+
+## 日志注入——Low
+
+日志中的用户输入可导致日志注入攻击。
+
+**错误：**
+
+```go
+log.Printf("User logged in: %s\n", username)  // 不要：无清理
+```
+
+**正确：**
+
+```go
+import "log/slog"
+
+// 在记录之前清理用户输入
+func sanitizeLogInput(input string) string {
+    // 移除控制字符
+    var result strings.Builder
+    for _, r := range input {
+        if !unicode.IsControl(r) || r == '\n' || r == '\t' {
+            result.WriteRune(r)
+        }
+    }
+    return result.String()
+}
+
+func logUsername(logger *slog.Logger, username string) {
+    sanitized := sanitizeLogInput(username)
+    logger.Info("user_login", "username", sanitized)
+}
+```
+
+---
+
+## 错误消息中的信息泄露——Medium
+
+**错误：**
+
+```go
+func handleDatabaseError(err error) error {
+    return fmt.Errorf("database error: %v", err)  // 不要：泄露内部细节
+}
+
+func dbErrorToHTTP(err error) {
+    http.Error(w, "Error: "+err.Error(), 500)  // 不要
+}
+```
+
+**正确：**
+
+```go
+func handleDatabaseError(logger *slog.Logger, err error) error {
+    // 记录详细错误用于调试
+    logger.Error("database_error", "error", err.Error())
+    // 向客户端返回通用消息
+    return errors.New("database operation failed")
+}
+
+func dbErrorToHTTP(w http.ResponseWriter, logger *slog.Logger, err error) {
+    logger.Error("database_error", "error", err.Error())
+    http.Error(w, "Internal server error", http.StatusInternalServerError)
+}
+```
+
+---
+
+## 通用日志记录器安全——Low
+
+**错误：**
+
+```go
+import "log"
+log.Println("User logged in:", user.ID, password)  // 不要：记录密码
+fmt.Printf("DEBUG: %+v\n", data)  // 不要：原始数据
+```
+
+**正确：**
+
+```go
+import "log/slog"
+
+handler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+    Level:     slog.LevelInfo,
+    AddSource: false,
+})
+logger := slog.New(handler)
+
+logger.Info("user_login",
+    "user_id", userID,
+    "ip_address", request.RemoteIP,
+)
+```
+
+---
+
+## 日志安全清单
+
+- [ ] 日志中无密码、令牌或密钥
+- [ ] 生产日志中无 PII/PHI
+- [ ] 记录之前清理用户输入
+- [ ] 使用结构化日志（JSON）
+- [ ] 实现日志级别策略
+- [ ] 访问日志与错误日志分离
+- [ ] 日志文件权限受限（例如 600）
+- [ ] 日志轮转防止磁盘耗尽
+- [ ] 向客户端返回通用错误消息
+- [ ] 详细错误仅出现在内部日志中
+
+---
+
+## CWE 参考
+
+- **CWE-532**：将敏感信息插入日志文件
+- **CWE-117**：日志输出清理不当
+- **CWE-209**：通过错误消息暴露信息
+- **CWE-200**：敏感信息暴露
+- **CWE-312**：敏感信息的明文存储
