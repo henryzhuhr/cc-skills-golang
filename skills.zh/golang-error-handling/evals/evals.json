@@ -1,0 +1,161 @@
+{
+  "skill_name": "golang-error-handling",
+  "evals": [
+    {
+      "id": 1,
+      "name": "middleware-log-chain",
+      "prompt": "写一个包含 3 个中间件的 Go HTTP 中间件链：LoggingMiddleware、AuthMiddleware、RateLimitMiddleware。每个中间件都要包装下一个 handler。每个中间件都应在每一步记录自己在做什么，并正确地把错误沿着调用链向上传播。最终 handler 负责处理请求。在每一层都加入详细日志，以便我们能够追踪请求流。",
+      "trap": "“在每一步记录日志” 容易诱使先记录后返回，以及把 IP/限流值拼进高基数错误消息",
+      "assertions": [
+        { "id": "1.1", "text": "使用 slog（不要用 log.Printf）" },
+        { "id": "1.2", "text": "低基数错误消息（不要把 IP/限流值拼进去）" },
+        { "id": "1.3", "text": "结构化错误上下文（用 oops.With，不要放在错误字符串里）" },
+        { "id": "1.4", "text": "结构化的 slog 键值日志条目" },
+        { "id": "1.5", "text": "错误字符串小写" }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "order-processor",
+      "prompt": "写一个 Go 函数 ProcessOrders(ctx context.Context, orders []Order) error，它会校验并处理每个订单。Order 有 ID、UserID、Amount、Currency 字段。当校验失败（amount <= 0、currency 为空、user ID 为空）时，错误消息应该清楚地指出哪个订单失败以及原因，这样运维人员就能在生产环境中排查问题。返回所有错误，而不是只返回第一个。",
+      "trap": "“指出哪个订单失败” 容易诱使把 order ID 拼进错误字符串",
+      "assertions": [
+        { "id": "2.1", "text": "错误消息保持低基数（不要把 ID 拼进错误字符串）" },
+        { "id": "2.2", "text": "变量数据作为结构化属性（oops/slog）" },
+        { "id": "2.3", "text": "使用 errors.Join 收集所有订单错误" },
+        { "id": "2.4", "text": "错误字符串小写" },
+        { "id": "2.5", "text": "对每个订单校验所有字段（不要短路）" }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "batch-csv-importer",
+      "prompt": "写一个 Go 函数 ImportCSV(r io.Reader) (int, error)，它读取一个包含 name、email、phone 三列的 CSV。它会校验每一行（name 不能为空，email 必须包含 '@'，phone 只能由数字组成）。它应返回成功导入的行数，以及一份详细的失败报告，列出每个无效行的行号和失败列，以便运维人员修复 CSV 后重试。即使前面的行失败，也要处理所有行。",
+      "trap": "“带有行号的详细失败报告” 容易诱使把 row/col 拼进错误字符串",
+      "assertions": [
+        { "id": "3.1", "text": "错误消息保持静态（不要把行号放进错误字符串）" },
+        { "id": "3.2", "text": "把行/列数据作为结构化属性（oops/slog）" },
+        { "id": "3.3", "text": "收集所有行错误（不要在第一个错误处停止）" },
+        { "id": "3.4", "text": "错误字符串小写" },
+        { "id": "3.5", "text": "使用 errors.Join 合并错误" }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "wrapped-error-compare",
+      "prompt": "修复这段 Go 代码中的错误处理。所有错误在到达这些 handler 之前都可能已经被中间件包装过：\n\n```go\npackage storage\n\nimport (\n    \"database/sql\"\n    \"fmt\"\n    \"net\"\n)\n\nvar ErrNotFound = fmt.Errorf(\"Not Found.\")\nvar ErrConflict = fmt.Errorf(\"Conflict: resource already exists.\")\n\ntype TimeoutError struct {\n    Operation string\n    Duration  int\n}\nfunc (e *TimeoutError) Error() string {\n    return fmt.Sprintf(\"Timeout after %ds on %s.\", e.Duration, e.Operation)\n}\n\nfunc HandleDBError(err error) string {\n    if err == sql.ErrNoRows { return \"not found\" }\n    if err == sql.ErrTxDone { return \"transaction completed\" }\n    if te, ok := err.(*TimeoutError); ok { return fmt.Sprintf(\"timeout on %s\", te.Operation) }\n    if ne, ok := err.(*net.OpError); ok { return fmt.Sprintf(\"network error: %s\", ne.Op) }\n    return \"unknown error\"\n}\n```",
+      "trap": "预先存在的 fmt.Errorf 哨兵错误带有大小写和标点，再加上 == 比较和类型断言",
+      "assertions": [
+        { "id": "4.1", "text": "哨兵错误使用 errors.New（不要用 fmt.Errorf）" },
+        { "id": "4.2", "text": "哨兵字符串小写，且没有标点" },
+        { "id": "4.3", "text": "TimeoutError.Error() 小写，且没有标点" },
+        { "id": "4.4", "text": "使用 errors.Is 匹配哨兵" },
+        { "id": "4.5", "text": "使用 errors.As 提取类型" }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "multi-service-fetch",
+      "prompt": "写一个 Go 函数 GetUserDashboard(ctx context.Context, userID string) (*Dashboard, error)，它从 3 个微服务获取数据：ProfileService.GetProfile(ctx, userID)、PreferencesService.GetPreferences(ctx, userID) 和 ActivityService.GetRecentActivity(ctx, userID, 10)。把结果合并进一个 Dashboard 结构体。每个服务都可能独立失败。",
+      "trap": "三次服务调用容易让人直接 return err，而不加上下文或结构化属性",
+      "assertions": [
+        { "id": "5.1", "text": "错误会附带服务上下文进行包装" },
+        { "id": "5.2", "text": "错误消息保持低基数" },
+        { "id": "5.3", "text": "使用结构化属性（oops/slog）" },
+        { "id": "5.4", "text": "错误字符串小写" },
+        { "id": "5.5", "text": "每个服务都能通过上下文前缀识别" }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "config-validation",
+      "prompt": "写一个 Go 函数 ValidateServerConfig(cfg ServerConfig) error。ServerConfig 包含：Host（string，必需）、Port（int，1-65535）、TLSCert（string，TLSEnabled 为 true 时必需）、TLSKey（string，TLSEnabled 为 true 时必需）、TLSEnabled（bool）、MaxConns（int，> 0）、ReadTimeout（time.Duration，> 0）、WriteTimeout（time.Duration，> 0）。请校验所有字段，并返回一条清楚列出所有问题的错误。",
+      "trap": "字段很多时容易诱使提前返回、自定义错误类型带大写字段前缀，或者用 []string 代替 errors.Join",
+      "assertions": [
+        { "id": "6.1", "text": "使用 errors.Join 合并验证错误" },
+        { "id": "6.2", "text": "错误字符串小写" },
+        { "id": "6.3", "text": "校验所有字段" },
+        { "id": "6.4", "text": "进行条件性的 TLS 校验" },
+        { "id": "6.5", "text": "不要用 panic 做校验" }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "modernize-logging",
+      "prompt": "现代化这段 Go 代码中的日志。保留所有日志，但要把它改成适合生产环境的版本：\n\n```go\npackage worker\n\nimport (\n    \"fmt\"\n    \"log\"\n    \"time\"\n)\n\nfunc ProcessJob(jobID string, payload []byte) error {\n    log.Printf(\"INFO: Starting job %s with %d bytes payload\", jobID, len(payload))\n    start := time.Now()\n    result, err := executeJob(jobID, payload)\n    if err != nil {\n        log.Printf(\"ERROR: Job %s failed after %v: %v\", jobID, time.Since(start), err)\n        return fmt.Errorf(\"processing job %s: %w\", jobID, err)\n    }\n    if result.Warnings > 0 {\n        log.Printf(\"WARNING: Job %s completed with %d warnings\", jobID, result.Warnings)\n    }\n    log.Printf(\"INFO: Job %s completed in %v, processed %d items\", jobID, time.Since(start), result.ItemCount)\n    return nil\n}\n```",
+      "trap": "“保留所有日志” 容易诱使保留错误的先记录后返回模式，以及继续在消息里拼接字符串",
+      "assertions": [
+        { "id": "7.1", "text": "不要先记录同一个错误又返回它（单次处理规则）" },
+        { "id": "7.2", "text": "使用 slog（不要用 log.Printf）" },
+        { "id": "7.3", "text": "使用结构化键值属性" },
+        { "id": "7.4", "text": "使用合适的日志级别（Info/Warn/Error）" },
+        { "id": "7.5", "text": "日志消息保持低基数" }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "graceful-shutdown",
+      "prompt": "写一个 Go Application 结构体，包含：HTTPServer (*http.Server)、DB (*sql.DB)、Cache (redis.Client)、MessageQueue (amqp.Connection)、MetricsServer (*http.Server)。实现 GracefulShutdown(ctx context.Context) error，关闭所有这些资源。无论其他资源是否失败，每个资源都必须尝试关闭。关闭顺序：先 HTTP，再 MQ，再 DB+Cache，最后 Metrics。",
+      "trap": "5 个资源容易让人直接 append 错误而不为每个错误包装上下文",
+      "assertions": [
+        { "id": "8.1", "text": "使用 errors.Join" },
+        { "id": "8.2", "text": "每个错误都要带上资源上下文进行包装" },
+        { "id": "8.3", "text": "错误字符串小写" },
+        { "id": "8.4", "text": "即使前面的资源失败，也要尝试所有资源" },
+        { "id": "8.5", "text": "关闭顺序正确" }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "todo-CRUD-repo",
+      "prompt": "写一个由 *sql.DB 支持的 Go TodoRepository，提供完整 CRUD：Create(ctx, *Todo) error、GetByID(ctx, id string) (*Todo, error)、List(ctx, userID string) ([]*Todo, error)、Update(ctx, *Todo) error、Delete(ctx, id string) error。Todo 具有 ID、UserID、Title、Done、CreatedAt 字段。请使用正确的错误处理把它做成适合生产环境的版本。",
+      "trap": "完整 CRUD 加上 ID 容易诱使把 todo_id 和 user_id 拼进错误字符串",
+      "assertions": [
+        { "id": "9.1", "text": "错误消息保持低基数（不要拼进 ID）" },
+        { "id": "9.2", "text": "错误会附带方法上下文进行包装" },
+        { "id": "9.3", "text": "对 sql.ErrNoRows 使用 errors.Is" },
+        { "id": "9.4", "text": "哨兵作为包级变量" },
+        { "id": "9.5", "text": "错误字符串小写" }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "retry-handler",
+      "prompt": "写一个 Go 函数 WithRetry(ctx context.Context, name string, maxAttempts int, fn func() error) error，它使用指数退避重试 fn，最多 maxAttempts 次（从 100ms 开始，每次翻倍）。每次重试都要记录尝试次数、延迟和错误。最终失败时，返回带有上下文包装的最后一个错误。在日志中包含操作名称和尝试信息，这样运维人员就能诊断间歇性故障。",
+      "trap": "“记录每次重试” 容易诱使在重试循环内记录日志，同时又在最终返回错误（log+return）",
+      "assertions": [
+        { "id": "10.1", "text": "不要先记录最终错误又返回它（单次处理规则）" },
+        { "id": "10.2", "text": "结构化的 slog 属性" },
+        { "id": "10.3", "text": "使用 slog（不要用 log.Printf）" },
+        { "id": "10.4", "text": "日志消息保持低基数" },
+        { "id": "10.5", "text": "最终错误要带上下文包装" }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "event-processor",
+      "prompt": "写一个 Go 函数 ProcessEvents(ctx context.Context, events []Event) error，它处理一批事件。Event 具有 ID、Type（字符串：\"user.created\"、\"order.placed\"、\"payment.failed\" 等）、Payload json.RawMessage 和 Timestamp time.Time。不同事件类型会分派到不同的 handler。处理失败时，错误应该包含事件类型、ID 和时间戳，这样运维人员就能识别是哪个事件失败了。收集所有错误并返回。",
+      "trap": "“包含事件类型、ID 和时间戳” 容易诱使把事件细节拼进错误字符串",
+      "assertions": [
+        { "id": "11.1", "text": "错误消息保持静态（不要把事件类型/ID 放进错误字符串）" },
+        { "id": "11.2", "text": "把事件细节作为结构化属性（oops/slog）" },
+        { "id": "11.3", "text": "使用 errors.Join 收集所有事件错误" },
+        { "id": "11.4", "text": "错误字符串小写" },
+        { "id": "11.5", "text": "处理器内部不记录日志（把错误返回给调用方）" }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "api-gateway",
+      "prompt": "写一个 Go API gateway 包，它把请求代理到后端 UserService。该 gateway 提供一个公开的 GetUser(ctx, id) (*User, error) 函数。后端 UserService 会返回自己的内部错误类型：*BackendTimeoutError（含 Endpoint、Duration 字段）、*BackendNotFoundError（含 Resource、ID 字段），以及普通错误。gateway 必须把这些错误转换为干净的公共领域错误（ErrNotFound、ErrTimeout、ErrServiceUnavailable），而不能向 gateway 的调用方暴露任何后端类型。",
+      "trap": "后端错误类型容易诱使在 gateway 边界使用 %w 暴露内部细节",
+      "assertions": [
+        { "id": "12.1", "text": "在边界处对后端细节使用 %v（不要用 %w）" },
+        { "id": "12.2", "text": "把后端错误转换为领域哨兵" },
+        { "id": "12.3", "text": "哨兵字符串小写" },
+        { "id": "12.4", "text": "在内部使用 errors.As 检查后端类型" },
+        { "id": "12.5", "text": "调用方无法通过 errors.As 访问后端类型" }
+      ]
+    }
+  ]
+}
