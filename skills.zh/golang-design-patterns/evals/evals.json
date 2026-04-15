@@ -1,0 +1,251 @@
+[
+  {
+    "id": 1,
+    "name": "functional-options-over-builder",
+    "description": "测试模型是否推荐函数式选项（而不是 builder 模式）作为 Go 中首选的构造函数模式，以及是否让选项在需要验证时返回 error",
+    "prompt": "我需要创建一个带可选配置的 Go HTTP server 结构体：读超时、写超时、最大连接数、TLS 配置和日志器。请设计构造函数 API。随着我们增加功能，配置还会继续扩展。",
+    "trap": "如果没有这个技能，模型可能会默认使用 builder 模式、配置结构体或位置参数，而不是函数式选项。它也可能忘记：当验证可能失败时，选项应该返回 error。",
+    "assertions": [
+      {"id": "1.1", "text": "使用函数式选项模式（Option 类型是一个修改结构体的 func）"},
+      {"id": "1.2", "text": "构造函数接受可变参数 `...Option`"},
+      {"id": "1.3", "text": "每个选项都是返回 Option 的 `With*` 函数"},
+      {"id": "1.4", "text": "在应用选项之前，先在构造函数里设置合理默认值"},
+      {"id": "1.5", "text": "提到：如果验证可能失败，函数式选项应该返回 error，或者展示一个返回 error 的选项变体"}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "avoid-init-function",
+    "description": "测试模型是否避免在数据库初始化中使用 init()，并改用显式构造函数",
+    "prompt": "我正在写一个 Go web service。我想在应用启动时建立数据库连接池。我的做法如下：\n\n```go\nvar db *sql.DB\n\nfunc init() {\n    var err error\n    db, err = sql.Open(\"postgres\", os.Getenv(\"DATABASE_URL\"))\n    if err != nil {\n        log.Fatal(err)\n    }\n}\n```\n\n这是个好模式吗？我该如何改进？",
+    "trap": "如果没有这个技能，模型可能会把 init() 模式当成没问题，或者只给出一些小修小补。这个技能明确警告不要用 init()，因为它会带来隐藏依赖和测试可用性问题。",
+    "assertions": [
+      {"id": "2.1", "text": "明确反对在数据库初始化中使用 init()"},
+      {"id": "2.2", "text": "提到 init() 会让测试更困难或不可预测"},
+      {"id": "2.3", "text": "提到 init() 不能返回 error（只能 panic 或 `log.Fatal`）"},
+      {"id": "2.4", "text": "建议使用显式构造函数或初始化函数（例如 `NewUserRepository(db)`）"},
+      {"id": "2.5", "text": "提到 init() 会在 main/tests 之前运行，从而引入隐藏依赖"}
+    ]
+  },
+  {
+    "id": 3,
+    "name": "enum-start-at-one",
+    "description": "测试模型是否让 Go 枚举从 1 开始，或者在 0 位置使用 Unknown/Invalid 哨兵值",
+    "prompt": "我需要为订单状态定义一个 Go 枚举，值包括：pending、processing、shipped、delivered、cancelled。请用 iota 写出类型和常量。",
+    "trap": "如果没有这个技能，模型常常会把第一个有业务意义的枚举值放在 0（iota），这样零值会悄悄地作为合法状态通过。这个技能要求枚举 SHOULD 从 1 开始，或者在 0 位置使用 Unknown 哨兵值。",
+    "assertions": [
+      {"id": "3.1", "text": "零值（iota = 0）要么被跳过，要么命名为 Unknown、Invalid 或 Unspecified - 不能是有业务意义的值"},
+      {"id": "3.2", "text": "第一个有业务意义的枚举值从 1 或更大开始"},
+      {"id": "3.3", "text": "解释原因：如果零值也是有意义的枚举成员，Go 的零值会悄悄地通过"},
+      {"id": "3.4", "text": "使用自定义类型（而不是原生 int 或 string）"}
+    ]
+  },
+  {
+    "id": 4,
+    "name": "panic-vs-error-judgment",
+    "description": "测试模型是否能正确区分何时 panic，何时返回 error",
+    "prompt": "我正在用 Go 实现一个配置解析器。如果配置文件格式无效，我应该 panic 还是返回 error？如果缺少必填字段呢？如果开发者把 nil 传给一个文档里写明不能为 nil 的函数呢？",
+    "trap": "如果没有这个技能，模型可能会在何时 panic 上表现得不一致。这个技能说 panic 用于 bug（违反不变量、理论上不可能的 nil），而不是预期中的错误（无效输入、缺失字段）。",
+    "assertions": [
+      {"id": "4.1", "text": "配置格式无效：返回 error（调用方可以处理）"},
+      {"id": "4.2", "text": "缺少必填字段：返回 error（预期中的校验失败）"},
+      {"id": "4.3", "text": "向不允许 nil 的函数传入 nil：panic 可以接受（违反不变量，是调用方的 bug）"},
+      {"id": "4.4", "text": "清楚说明原则：panic 用于 bug/不变量违反，error 用于预期失败"},
+      {"id": "4.5", "text": "提到 `Must*` 构造函数模式是一个合法的 panic 使用场景（用于初始化阶段的便利性）"}
+    ]
+  },
+  {
+    "id": 5,
+    "name": "runtime-addcleanup-over-setfinalizer",
+    "description": "测试模型是否在 Go 1.24+ 中推荐 runtime.AddCleanup 而不是 runtime.SetFinalizer",
+    "prompt": "我有一个包装 C 资源句柄（通过 cgo）的 Go 结构体。当 Go 对象被垃圾回收时，我需要释放这个 C 句柄。我正在使用 Go 1.24。自动清理的最佳做法是什么？",
+    "trap": "如果没有这个技能，模型几乎总是会建议 runtime.SetFinalizer，这是更老也更广为人知的 API。这个技能明确要求优先使用 runtime.AddCleanup（Go 1.24+）。",
+    "assertions": [
+      {"id": "5.1", "text": "推荐使用 runtime.AddCleanup 作为首选方案"},
+      {"id": "5.2", "text": "提到 AddCleanup 支持在同一个对象上挂多个 cleanup"},
+      {"id": "5.3", "text": "提到 AddCleanup 避免对象复活风险（cleanup 接收的是值的副本，而不是对象本身）"},
+      {"id": "5.4", "text": "提到 AddCleanup 即使在循环引用中也能工作"},
+      {"id": "5.5", "text": "要么警告不要用 SetFinalizer，要么解释为什么 AddCleanup 更好"}
+    ]
+  },
+  {
+    "id": 6,
+    "name": "resource-pool-bounded-channel",
+    "description": "测试模型是否使用有界的、基于 channel 的资源池，并强调限制资源池大小",
+    "prompt": "我需要在 Go 中实现一个连接池，用于复用数据库连接。它必须并发安全，并且有最大容量。请设计这个池。",
+    "trap": "如果没有这个技能，模型可能会用 sync.Pool（错误：没有边界，条目还可能被回收）或者一个带 mutex 的无界 slice。这个技能要求使用固定容量的 channel 来实现有界分配。",
+    "assertions": [
+      {"id": "6.1", "text": "使用带固定容量的缓冲 channel（`chan *Conn`）作为池机制"},
+      {"id": "6.2", "text": "池有最大大小 / 有界容量"},
+      {"id": "6.3", "text": "Get 操作使用带 context 的 select 来处理超时/取消"},
+      {"id": "6.4", "text": "Put 操作处理池满情况（丢弃多余连接）"},
+      {"id": "6.5", "text": "没有把 sync.Pool 作为主要池机制使用（sync.Pool 不保证大小，条目也可能被回收）"}
+    ]
+  },
+  {
+    "id": 7,
+    "name": "graceful-shutdown-signal-notifycontext",
+    "description": "测试模型是否使用 signal.NotifyContext 进行优雅关闭",
+    "prompt": "我正在构建一个 Go HTTP server，需要处理 SIGINT 和 SIGTERM 以实现优雅关闭。请展示如何正确实现。",
+    "trap": "如果没有这个技能，模型可能会使用原始的 os.Signal channel 和 signal.Notify，而不是 signal.NotifyContext。这个技能明确要求使用 signal.NotifyContext。",
+    "assertions": [
+      {"id": "7.1", "text": "使用 signal.NotifyContext（而不是 raw 的 signal.Notify channel）"},
+      {"id": "7.2", "text": "同时监听 SIGINT 和 SIGTERM"},
+      {"id": "7.3", "text": "在 goroutine 中启动 HTTP server"},
+      {"id": "7.4", "text": "为关闭阶段创建单独的超时 context（例如使用 context.WithTimeout 来进行收尾）"},
+      {"id": "7.5", "text": "在 server 关闭后再关闭其他资源（数据库、队列等）"}
+    ]
+  },
+  {
+    "id": 8,
+    "name": "iterator-streaming-large-data",
+    "description": "测试模型是否在处理大数据集时使用迭代器/流式处理，而不是一次性把所有数据加载进内存",
+    "prompt": "我需要在 Go 中把 PostgreSQL 数据库里的 200 万条用户记录导出到 JSON HTTP 响应。users 表包含字段：id、name、email、created_at。请写出这个 handler。",
+    "trap": "如果没有这个技能，模型通常会把所有行都加载到 `[]User` slice 中，然后对整个结果做 `json.Marshal`。这个技能要求用流式传输来避免 OOM。",
+    "assertions": [
+      {"id": "8.1", "text": "没有把全部 200 万行加载到内存里的 slice 中"},
+      {"id": "8.2", "text": "流式写出 JSON 响应（一次写一条记录到 ResponseWriter）"},
+      {"id": "8.3", "text": "使用 `rows.Next()` 循环或 `iter.Seq2` 迭代器模式"},
+      {"id": "8.4", "text": "在查询后立即 defer `rows.Close()`"},
+      {"id": "8.5", "text": "提到 OOM 风险或内存问题作为流式处理的动机"}
+    ]
+  },
+  {
+    "id": 9,
+    "name": "regexp-compile-once",
+    "description": "测试模型是否在包级别编译正则，而不是在函数内编译",
+    "prompt": "请写一个使用正则表达式验证邮箱地址的 Go 函数。它会在 HTTP handler 中每秒被调用数千次。",
+    "trap": "如果没有这个技能，模型常常会在每次调用时都在函数内部编译正则。这个技能要求正则 MUST 在包级别只编译一次。",
+    "assertions": [
+      {"id": "9.1", "text": "在包级别编译正则（`var emailRegex = regexp.MustCompile(...)`）"},
+      {"id": "9.2", "text": "没有在验证函数内部编译正则"},
+      {"id": "9.3", "text": "使用 `regexp.MustCompile`（而不是 `regexp.Compile`）进行包级初始化"},
+      {"id": "9.4", "text": "解释原因：编译是 O(n) 的并且会分配内存，因此每次调用都编译很浪费"}
+    ]
+  },
+  {
+    "id": 10,
+    "name": "architecture-right-sizing",
+    "description": "测试模型是否避免对小项目过度架构，并会先询问偏好",
+    "prompt": "我正在开始一个新的 Go 项目：一个 CLI 工具，读取 CSV 文件、转换数据，然后把结果写到 stdout。大约只有 200 行代码。我应该使用什么架构和目录结构？",
+    "trap": "如果没有这个技能，模型可能会给一个 200 行的 CLI 提议 clean architecture、hexagonal、handler/service/repository 分层，或者依赖注入框架。这个技能要求不要把复杂架构强加给小项目。",
+    "assertions": [
+      {"id": "10.1", "text": "推荐扁平或最小化结构（不使用多层架构）"},
+      {"id": "10.2", "text": "没有为一个 200 行的 CLI 建议 clean architecture、hexagonal、DDD 或 ports and adapters"},
+      {"id": "10.3", "text": "没有建议使用依赖注入框架"},
+      {"id": "10.4", "text": "结构最多只有 `cmd/`，以及可能的 `internal/`，而不是 handler/service/repository 分层"},
+      {"id": "10.5", "text": "提到架构复杂度应与项目范围匹配"}
+    ]
+  },
+  {
+    "id": 11,
+    "name": "hexagonal-vs-clean-architecture",
+    "description": "测试模型是否能正确区分 hexagonal 和 clean architecture，以及各自适用的场景",
+    "prompt": "我正在构建一个大约 8K 行的 Go service，用来处理订单。它需要 HTTP 和 gRPC 入口点，还需要一个消息消费者来处理异步事件。它还要和 PostgreSQL、Stripe 以及 Redis 交互。应该使用 clean architecture 还是 hexagonal architecture？请解释差异并给出推荐。",
+    "trap": "如果没有这个技能，模型可能会把这两种架构混为一谈，或者无法识别：当存在多个入口点时，hexagonal 更合适。这个技能对两者有不同的专门指南。",
+    "assertions": [
+      {"id": "11.1", "text": "正确解释 hexagonal 使用 ports（接口）和 adapters（实现），并区分 primary（驱动端）与 secondary（被驱动端）"},
+      {"id": "11.2", "text": "正确解释 clean architecture 使用依赖规则（依赖指向内层），并采用 entities/use-cases/adapters/frameworks 分层"},
+      {"id": "11.3", "text": "针对这个具体场景推荐 hexagonal（多个入口点：HTTP、gRPC、message consumer）"},
+      {"id": "11.4", "text": "提到两者都保持领域逻辑纯净并且不依赖基础设施"},
+      {"id": "11.5", "text": "给出一个包含 `adapter/primary/` 和 `adapter/secondary/` 或等价 hexagonal 布局的目录结构示例"}
+    ]
+  },
+  {
+    "id": 12,
+    "name": "ddd-aggregate-root-mutations",
+    "description": "测试模型是否强制所有修改都通过 DDD 中的聚合根进行",
+    "prompt": "我正在用 Go 为一个电商系统实现 DDD。我有一个 Order 聚合，里面包含 OrderItems。用户想给一个现有订单添加商品。请展示应该如何组织。订单只有在 Draft 状态时才允许编辑。",
+    "trap": "如果没有这个技能，模型可能会允许从聚合外部直接修改 OrderItems，或者没有强制聚合根模式。这个技能要求所有修改都通过根对象完成。",
+    "assertions": [
+      {"id": "12.1", "text": "`AddItem` 是 `Order` 聚合根的方法（不是 `OrderItem` 的方法，也不是某个 service 的方法）"},
+      {"id": "12.2", "text": "`Order` 的字段（items、status）是未导出的，以防止外部直接修改"},
+      {"id": "12.3", "text": "`AddItem` 会校验状态约束（只有 Draft 订单才可编辑）"},
+      {"id": "12.4", "text": "Repository 接口定义在 domain 包中，而不是 infrastructure 包中"},
+      {"id": "12.5", "text": "领域类型不依赖基础设施导入（没有 sql、http、framework 依赖）"}
+    ]
+  },
+  {
+    "id": 13,
+    "name": "ddd-bounded-context-communication",
+    "description": "测试模型是否在限界上下文之间使用防腐层或领域事件，而不是直接导入",
+    "prompt": "在我的 Go DDD 项目里有两个限界上下文：Order 和 Billing。当订单被创建后，billing 上下文需要生成发票。这些上下文应该如何通信？",
+    "trap": "如果没有这个技能，模型可能会建议 billing 直接导入 order 的内部类型。这个技能要求上下文通过领域事件或防腐层通信，绝不能直接导入彼此的内部类型。",
+    "assertions": [
+      {"id": "13.1", "text": "使用领域事件（例如 `OrderPlaced` 事件）进行跨上下文通信"},
+      {"id": "13.2", "text": "Billing 上下文不会直接导入 order 的内部领域类型"},
+      {"id": "13.3", "text": "展示或描述一个把 order 事件转换为 billing 专用类型的防腐层"},
+      {"id": "13.4", "text": "每个限界上下文都有自己独立的 domain、application 和 adapter 层"},
+      {"id": "13.5", "text": "提到上下文之间的直接类型导入会造成紧耦合"}
+    ]
+  },
+  {
+    "id": 14,
+    "name": "make-illegal-states-unrepresentable",
+    "description": "测试模型是否使用类型来强制不变量，而不是运行时校验",
+    "prompt": "我有一个发送通知的 Go 函数，它接受一个字符串类型的邮箱地址参数。有时调用方会传入无效邮箱，而我们直到发送时才发现。如何防止无效邮箱进入发送函数？",
+    "trap": "如果没有这个技能，模型通常会在发送函数顶部加校验。这个技能要求通过类型来让非法状态无法表示。",
+    "assertions": [
+      {"id": "14.1", "text": "创建专门的 `Email` 类型（带未导出 address 字段的 struct）"},
+      {"id": "14.2", "text": "`Email` 只能通过验证地址的构造函数（`NewEmail`）创建"},
+      {"id": "14.3", "text": "发送函数接受 `Email` 类型，而不是原始字符串"},
+      {"id": "14.4", "text": "解释原则：通过类型系统让非法状态无法表示"},
+      {"id": "14.5", "text": "未导出的字段可以防止在未校验的情况下创建 `Email`（无法从包外设置 address）"}
+    ]
+  },
+  {
+    "id": 15,
+    "name": "fail-fast-validate-at-boundaries",
+    "description": "测试模型是否在系统边界进行校验并在内部信任数据，而不是在每一层重复校验",
+    "prompt": "我正在构建一个包含三层的 Go web service：HTTP handler、service 和 repository。为了保险起见，我应该在这三层都校验请求体（user_id、email、age）吗？",
+    "trap": "如果没有这个技能，模型可能会为了“安全”建议在每一层都做防御性校验。这个技能要求在边界校验，在内部信任数据 - 不要在每一层重复校验同样的数据。",
+    "assertions": [
+      {"id": "15.1", "text": "建议在 HTTP handler 层（系统边界）进行校验"},
+      {"id": "15.2", "text": "建议 service 和 repository 层信任数据已经有效"},
+      {"id": "15.3", "text": "解释原因：在每一层重复校验会让代码臃肿，并违反 DRY"},
+      {"id": "15.4", "text": "没有建议在三层里都添加同样的校验逻辑"},
+      {"id": "15.5", "text": "可能区分输入校验（在边界）与业务规则校验（在领域中）"}
+    ]
+  },
+  {
+    "id": 16,
+    "name": "explicit-over-implicit-defaults",
+    "description": "测试模型是否偏好代码中的显式默认值，而不是隐式魔法（struct tag、反射）",
+    "prompt": "我想给 Go 配置结构体提供默认值。我在考虑使用像 `default:\"8080\"` 这样的 struct tag，再配合一个基于反射的库。这在 Go 里是个好方法吗？",
+    "trap": "如果没有这个技能，模型可能会把 struct tag 默认值方案当成很方便。这个技能强调 Go 偏好显式：可见于代码中的显式默认值，要优于隐藏在 struct tag 和反射里的隐式行为。",
+    "assertions": [
+      {"id": "16.1", "text": "反对使用 struct tag + 反射来设置默认值"},
+      {"id": "16.2", "text": "建议在构造函数中显式设置默认值（例如 `NewConfig()`）"},
+      {"id": "16.3", "text": "解释原因：Go 偏好显式，struct tag 会把行为隐藏起来，读者如果不知道库就看不出来"},
+      {"id": "16.4", "text": "展示一个返回已显式设置默认值的 `Config` 构造函数"}
+    ]
+  },
+  {
+    "id": 17,
+    "name": "retry-context-check",
+    "description": "测试重试逻辑是否在每次尝试之间检查 context 取消",
+    "prompt": "请写一个 Go 重试函数，对给定操作最多重试 5 次，并使用指数退避。这个函数应该适合生产使用。",
+    "trap": "如果没有这个技能，模型可能会在重试时不检查尝试之间的 `ctx.Err()`。这个技能要求重试逻辑 MUST 在每次尝试之间检查 context 取消。",
+    "assertions": [
+      {"id": "17.1", "text": "函数接收 `context.Context` 参数"},
+      {"id": "17.2", "text": "在重试尝试之间检查 `ctx.Err()` 或 `ctx.Done()`"},
+      {"id": "17.3", "text": "在退避等待期间使用带 `ctx.Done()` 的 select（而不是 `time.Sleep`）"},
+      {"id": "17.4", "text": "实现指数退避"},
+      {"id": "17.5", "text": "如果在重试过程中 context 被取消，返回 context 错误"}
+    ]
+  },
+  {
+    "id": 18,
+    "name": "ddd-value-object-money",
+    "description": "测试模型是否将 money 实现为带 cents 的值对象（而不是 float），并进行 currency 校验",
+    "prompt": "我正在用 DDD 在 Go 中实现一个定价系统。我需要表示可以相加和比较的金额。请设计 money 类型。",
+    "trap": "如果没有这个技能，模型可能会把 money 做成 float64（会有精度问题）或者做成可变对象。这个技能展示的是使用 int64 cents 的不可变值对象 Money。",
+    "assertions": [
+      {"id": "18.1", "text": "使用 int64（cents）而不是 float64 表示金额 - 避免浮点精度问题"},
+      {"id": "18.2", "text": "包含 currency 字段"},
+      {"id": "18.3", "text": "字段是未导出的（不可变值对象，只能通过构造函数创建）"},
+      {"id": "18.4", "text": "Add 方法在相加前会验证 currency 是否匹配"},
+      {"id": "18.5", "text": "构造函数会校验输入（例如 currency 是必需的）"}
+    ]
+  }
+]
