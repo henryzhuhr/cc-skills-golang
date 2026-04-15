@@ -1,13 +1,13 @@
-# Slice 和 Map 安全深入分析
+# Slice 与 Map 安全深入分析
 
 ## Range 循环变量捕获
 
 ### Go 1.22 之前：共享循环变量
 
-在 Go < 1.22 中，永远不要存储指向循环变量的指针——按值捕获。Go 1.22 之前，range 循环变量在迭代间复用。在闭包中捕获或存储其地址会导致所有引用指向最终值：
+在 Go < 1.22 中，绝对不要存储循环变量的指针——按值捕获。Go 1.22 之前，range 循环变量在迭代间复用。在闭包中捕获它或存储其地址会导致所有引用指向最终值：
 
 ```go
-// ✗ 错误（1.22 之前） — 所有 goroutine 都看到 v 的最后一个值
+// ✗ 错误（1.22 之前）— 所有 goroutine 看到 v 的最后一个值
 var funcs []func()
 for _, v := range []string{"a", "b", "c"} {
     funcs = append(funcs, func() { fmt.Println(v) })
@@ -16,23 +16,23 @@ for _, f := range funcs {
     f() // 打印 "c", "c", "c"
 }
 
-// ✓ 修复（1.22 之前） — 遮蔽变量
+// ✓ 修复（1.22 之前）— 遮蔽变量
 for _, v := range []string{"a", "b", "c"} {
     v := v // 在内层作用域重新声明 v
     funcs = append(funcs, func() { fmt.Println(v) })
 }
 ```
 
-### Go 1.22+：每次迭代作用域
+### Go 1.22+：每次迭代独立作用域
 
-Go 1.22 改变了循环变量语义——每次迭代创建一个新变量。闭包 bug 不再出现。但是，如果你的模块在 `go.mod` 中指定 `go 1.21` 或更早版本，则仍适用旧行为。检查你的 `go.mod` 版本。
+Go 1.22 改变了循环变量语义——每次迭代创建新变量。闭包 bug 不再出现。但是，如果你的模块在 `go.mod` 中目标为 `go 1.21` 或更早版本，则仍适用旧行为。检查你的 `go.mod` 版本。
 
-## 存储指向循环变量的指针
+## 存储循环变量的指针
 
-同样的 1.22 之前的问题也适用于存储 `&v`：
+相同的 1.22 之前的问题也适用于存储 `&v`：
 
 ```go
-// ✗ 错误（1.22 之前） — 所有指针指向同一地址
+// ✗ 错误（1.22 之前）— 所有指针指向同一地址
 type Item struct{ Name string }
 items := []Item{{Name: "a"}, {Name: "b"}}
 var ptrs []*Item
@@ -41,22 +41,22 @@ for _, item := range items {
 }
 // ptrs[0].Name == "b", ptrs[1].Name == "b"
 
-// ✓ 正确 — 直接取 slice 元素的地址
+// ✓ 正确 — 直接获取 slice 元素的地址
 for i := range items {
     ptrs = append(ptrs, &items[i])
 }
 ```
 
-在 Go 1.22+ 中，`&item` 是安全的，因为每次迭代都有自己的 `item`。但取 `&items[i]` 仍然更清晰，并且避免了一次拷贝。
+在 Go 1.22+ 中，`&item` 是安全的，因为每次迭代有自己的 `item`。但使用 `&items[i]` 仍然更清晰，且避免了拷贝。
 
-## Slice 头部与底层数组
+## Slice 头与底层数组
 
-Slice 是一个 3 字结构体：`{指针, 长度, 容量}`。多个 slice 可以共享同一个底层数组：
+Slice 是一个 3 字段的结构体：`{指针, 长度, 容量}`。多个 slice 可以共享同一底层数组：
 
 ```
 a := make([]int, 3, 5)
 ┌─────┬─────┬─────┐
-│ ptr │ len=3│cap=5│  ← a 的 slice 头部
+│ ptr │ len=3│cap=5│  ← a 的 slice 头
 └──┬──┴─────┴─────┘
    │
    ▼
@@ -66,19 +66,19 @@ a := make([]int, 3, 5)
 
 b := a[1:2]
 ┌─────┬─────┬─────┐
-│ ptr │ len=1│cap=4│  ← b 的 slice 头部（共享底层数组）
+│ ptr │ len=1│cap=4│  ← b 的 slice 头（共享底层数组）
 └──┬──┴─────┴─────┘
    │ （指向 a[1]）
 ```
 
-这就是为什么 `append(a, x)` 在 `a` 有剩余容量时会影响 `b`。使用完整 slice 表达式 `a[:len(a):len(a)]` 设置 cap == len，在 append 时强制新分配。
+这就是为什么 `append(a, x)` 在 a 有剩余容量时会影响 b。使用完整 slice 表达式 `a[:len(a):len(a)]` 设置 cap == len，在 append 时强制新分配。
 
-## 子 slice 保留完整底层数组
+## 子 Slice 保留完整底层数组
 
-子 slice 保留：从大底层数组中保留小 slice 时，必须使用 `slices.Clone` 或 `copy`。对大 slice 进行切片取一小部分会阻止 GC 回收整个底层数组：
+子 slice 保留：当从大底层数组中保留小 slice 时，必须使用 `slices.Clone` 或 `copy`。对大 slice 取小片会阻止 GC 回收整个底层数组：
 
 ```go
-// ✗ 错误 — 小的保留整个 1MB 数组存活
+// ✗ 错误 — 小的保留整个 1MB 数组
 func getHeader(data []byte) []byte {
     return data[:64] // 与 data 共享底层数组
 }
@@ -90,7 +90,7 @@ func getHeader(data []byte) []byte {
     return header
 }
 
-// ✓ 正确（Go 1.21+） — 使用 slices.Clone
+// ✓ 正确（Go 1.21+）— 使用 slices.Clone
 import "slices"
 
 func getHeader(data []byte) []byte {
@@ -113,29 +113,29 @@ clone := slices.Clone(original)
 clone := maps.Clone(original)
 ```
 
-这些是进行防御性拷贝的首选方式。它们比手动的 `make` + `copy` 更清晰，并且正确处理 nil 输入（返回 nil 而非空集合）。
+这些是创建防御性拷贝的首选方式。它们比手动 `make` + `copy` 更清晰，且正确处理 nil 输入（返回 nil 而非空集合）。
 
-## Map 迭代顺序
+## Map 遍历顺序
 
-绝不能依赖 Map 迭代顺序——它被运行时随机化：
+绝对不能依赖 map 遍历顺序——运行时将其随机化：
 
 ```go
 // ✗ 错误 — 输出顺序在运行间变化
 m := map[string]int{"a": 1, "b": 2, "c": 3}
 for k, v := range m {
-    fmt.Printf("%s=%d ", k, v) // 可能是 "b=2 a=1 c=3" 或任何排列
+    fmt.Printf("%s=%d ", k, v) // 可能是 "b=2 a=1 c=3" 或任意排列
 }
 
-// ✓ 正确（Go 1.23+） — 当顺序重要时排序 keys
+// ✓ 正确（Go 1.23+）— 需要顺序时对 key 排序
 keys := slices.Sorted(maps.Keys(m))
 for _, k := range keys {
     fmt.Printf("%s=%d ", k, m[k])
 }
 ```
 
-## 迭代期间删除
+## 遍历时删除
 
-### Map——安全的
+### Map——安全
 
 在 `range` 期间删除 map 条目在 Go 中是显式安全的：
 
@@ -143,37 +143,37 @@ for _, k := range keys {
 // ✓ 安全 — 已定义的行为
 for k, v := range m {
     if shouldDelete(v) {
-        delete(m, k) // range 期间安全
+        delete(m, k) // range 期间安全删除
     }
 }
 ```
 
-### Slice——需要小心
+### Slice——需要注意
 
-在迭代期间从 slice 删除需要索引管理：
+遍历期间从 slice 删除需要索引管理：
 
 ```go
 // ✗ 错误 — 删除后跳过元素
 for i, v := range items {
     if shouldDelete(v) {
-        items = append(items[:i], items[i+1:]...) // 元素移动，下次迭代跳过一个
+        items = append(items[:i], items[i+1:]...) // 元素移位，下次迭代跳过一个
     }
 }
 
-// ✓ 正确 — 反向迭代
+// ✓ 正确 — 反向遍历
 for i := len(items) - 1; i >= 0; i-- {
     if shouldDelete(items[i]) {
         items = append(items[:i], items[i+1:]...)
     }
 }
 
-// ✓ 正确（Go 1.21+） — 使用 slices.DeleteFunc
+// ✓ 正确（Go 1.21+）— 使用 slices.DeleteFunc
 items = slices.DeleteFunc(items, shouldDelete)
 ```
 
 ## 比较 Slice 和 Map
 
-Slice/map 比较必须使用 `slices.Equal`/`maps.Equal`（Go 1.21+），绝不能使用 `==`（slice 上无法编译）。使用标准库辅助函数：
+Slice/map 比较必须使用 `slices.Equal`/`maps.Equal`（Go 1.21+），绝不要使用 `==`（slice 无法编译通过）。使用标准库辅助函数：
 
 ```go
 import (
@@ -183,7 +183,7 @@ import (
 
 // ✓ 正确（Go 1.21+）
 slices.Equal(a, b)      // 逐元素比较
-maps.Equal(m1, m2)      // 键值对比较
+maps.Equal(m1, m2)      // key-value 比较
 
 // 自定义比较
 slices.EqualFunc(a, b, func(x, y Item) bool {
@@ -191,4 +191,4 @@ slices.EqualFunc(a, b, func(x, y Item) bool {
 })
 ```
 
-→ 参阅 `samber/cc-skills-golang@golang-modernize` 技能了解 Go 1.22+ 循环变量语义。
+→ 参阅 `samber/cc-skills-golang@golang-modernize` skill 了解 Go 1.22+ 循环变量语义。
