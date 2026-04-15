@@ -1,0 +1,156 @@
+[
+  {
+    "id": 1,
+    "name": "constructor-injection-not-globals",
+    "description": "测试依赖是否通过构造器注入，而不是通过全局变量或 `init()`",
+    "prompt": "我有一个 UserService 需要数据库连接和日志器。用 Go 该怎么设计？我在考虑把数据库做成包级别的变量。",
+    "trap": "如果没有这个 skill，模型可能会接受全局变量方案，或者用 `init()` 做初始化。这个 skill 明确禁止用全局变量和 `init()` 来做服务初始化。",
+    "assertions": [
+      {"id": "1.1", "text": "使用构造器注入（`NewUserService` 通过参数接收依赖）"},
+      {"id": "1.2", "text": "明确建议不要把服务依赖放在包级变量里"},
+      {"id": "1.3", "text": "解释全局变量为什么有问题（不可测试、隐藏依赖或耦合）"},
+      {"id": "1.4", "text": "不会用 `init()` 来初始化服务"},
+      {"id": "1.5", "text": "构造器返回具体结构体指针，而不是接口"}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "interface-defined-at-consumer",
+    "description": "测试接口是否定义在消费方，而不是定义在实现方",
+    "prompt": "我在构建一个使用 UserStore 的 Go 服务。UserStore 接口应该定义在 PostgreSQL 实现所在的包里，还是放在别处？请给我正确的模式。",
+    "trap": "如果没有这个 skill，模型经常会把接口定义在实现包里（和 struct 放在一起）。这个 skill 要求接口定义在消费位置。",
+    "assertions": [
+      {"id": "2.1", "text": "接口定义在消费方包里（例如 service 包），而不是实现包里"},
+      {"id": "2.2", "text": "解释原则：接受接口，返回结构体"},
+      {"id": "2.3", "text": "实现包返回具体的结构体指针"},
+      {"id": "2.4", "text": "消费方依赖自己本地定义的接口"},
+      {"id": "2.5", "text": "不会让实现包去导入消费方的接口"}
+    ]
+  },
+  {
+    "id": 3,
+    "name": "container-not-passed-as-dependency",
+    "description": "测试 DI 容器绝不被当作依赖传入（service locator 反模式）",
+    "prompt": "我在 Go 项目里用 samber/do 做 DI。我的 UserService 需要 Database 和 Mailer。我要不要把 do.Injector 传给 UserService，让它自己去查找所需依赖？",
+    "trap": "如果没有这个 skill，模型可能会接受把 injector/container 当作依赖传入。这个 skill 明确把它定义为 service locator 反模式。",
+    "assertions": [
+      {"id": "3.1", "text": "建议不要把 injector/container 作为依赖传入"},
+      {"id": "3.2", "text": "指出这是 service locator 反模式"},
+      {"id": "3.3", "text": "说明 Injector 只应存在于组合根（main 或应用启动阶段）"},
+      {"id": "3.4", "text": "说明 UserService 应直接通过构造器参数接收 Database 和 Mailer"},
+      {"id": "3.5", "text": "说明 provider 函数里使用 do.MustInvoke，而不是在 UserService 方法里查找依赖"}
+    ]
+  },
+  {
+    "id": 4,
+    "name": "manual-di-for-small-projects",
+    "description": "测试小项目应使用手动 DI，而不是库",
+    "prompt": "我要做一个小型 Go REST API，大约有 5 个服务：config、database、user repository、user service 和 HTTP handler。我应该选什么 DI 方式？",
+    "trap": "如果没有这个 skill，模型可能会不加区分地推荐 Wire 或 Fx 之类的 DI 库。这个 skill 说明小项目（少于 10 个服务）应该使用手动构造器注入。",
+    "assertions": [
+      {"id": "4.1", "text": "对只有 5 个服务的项目推荐手动构造器注入"},
+      {"id": "4.2", "text": "不会把 DI 库作为首选方案"},
+      {"id": "4.3", "text": "展示在 `main()` 中按依赖顺序显式调用构造器完成装配"},
+      {"id": "4.4", "text": "先初始化基础设施，再初始化仓库，再初始化服务，最后初始化传输层"},
+      {"id": "4.5", "text": "提到当服务数量达到 10-20+ 时，DI 库才开始变得值得考虑"}
+    ]
+  },
+  {
+    "id": 5,
+    "name": "di-library-selection-judgment",
+    "description": "测试是否能根据项目特征正确推荐 DI 库",
+    "prompt": "我在构建一个大型 Go 微服务，包含 40+ 个服务、复杂的生命周期管理（健康检查、优雅关闭），而且我想要编译期类型安全。团队也熟悉 Go 泛型。我应该用哪个 DI 库？",
+    "trap": "如果没有这个 skill，模型可能会推荐 uber-go/fx（最常见）或 google/wire。这个 skill 的决策表说明 samber/do 完全匹配这些条件：适用于任何规模、编译期泛型、内置生命周期、健康检查、关闭。",
+    "assertions": [
+      {"id": "5.1", "text": "在这些条件下推荐 samber/do，认为它是很强的匹配（泛型、生命周期、编译期安全）"},
+      {"id": "5.2", "text": "解释为什么 uber-go/fx 也是有效选择，但它使用反射（错误在运行时而不是编译期暴露）"},
+      {"id": "5.3", "text": "解释为什么 google/wire 缺少内置生命周期管理（没有健康检查、没有关闭）"},
+      {"id": "5.4", "text": "提到 samber/do 需要 Go 1.18+ 才能使用泛型"},
+      {"id": "5.5", "text": "至少讨论决策表中的 3 种 DI 库选项"}
+    ]
+  },
+  {
+    "id": 6,
+    "name": "wire-build-constraint-and-codegen",
+    "description": "测试 google/wire 是否正确设置了 wireinject build constraint",
+    "prompt": "为一个包含 Config、Database、UserStore 和 UserService 的 Go 应用配置 google/wire。展示 wire.go 文件，并解释我运行 wire 时会发生什么。",
+    "trap": "如果没有这个 skill，模型可能会忘记 `//go:build wireinject` build constraint，或者没有解释 `wire.Build` 会生成普通 Go 构造器调用。",
+    "assertions": [
+      {"id": "6.1", "text": "wire.go 文件包含 `//go:build wireinject` build constraint"},
+      {"id": "6.2", "text": "使用 `wire.Build` 列出所有 provider 函数"},
+      {"id": "6.3", "text": "展示 `wire.Bind` 用于把接口绑定到实现"},
+      {"id": "6.4", "text": "解释 wire 会生成包含普通构造器调用的 `wire_gen.go`"},
+      {"id": "6.5", "text": "提到 `wire_gen.go` 不能手动编辑"}
+    ]
+  },
+  {
+    "id": 7,
+    "name": "fx-lifecycle-hooks-pattern",
+    "description": "测试 uber-go/fx 在启动/关闭阶段的生命周期 hook 用法是否正确",
+    "prompt": "用 uber-go/fx 配置一个数据库连接，要求它在启动时连接，在关闭时干净地断开。",
+    "trap": "如果没有这个 skill，模型可能会手动打开和关闭连接，而不是使用 `fx.Lifecycle` hooks。这个 skill 要求使用 `OnStart`/`OnStop` hooks。",
+    "assertions": [
+      {"id": "7.1", "text": "在 provider 函数中使用 `fx.Lifecycle` 参数"},
+      {"id": "7.2", "text": "注册 `OnStart` hook 来建立数据库连接"},
+      {"id": "7.3", "text": "注册 `OnStop` hook 来关闭数据库连接"},
+      {"id": "7.4", "text": "使用 `lc.Append(fx.Hook{...})` 模式"},
+      {"id": "7.5", "text": "`OnStart` 和 `OnStop` 以 `context.Context` 作为参数"}
+    ]
+  },
+  {
+    "id": 8,
+    "name": "testing-with-di-mock-injection",
+    "description": "测试 DI 是否能通过在接口边界注入 mock 来支持测试",
+    "prompt": "为一个依赖 UserStore 接口的 UserService 编写测试。测试应验证：找到用户时 `GetUser` 返回正确的用户，找不到时返回错误。不要使用任何 DI 库。",
+    "trap": "如果没有这个 skill，模型可能会用真实数据库测试，或者跳过 mock 模式。这个 skill 要求在接口边界做 mock。",
+    "assertions": [
+      {"id": "8.1", "text": "创建 UserStore 接口的 mock 实现"},
+      {"id": "8.2", "text": "通过构造器（`NewUserService`）把 mock 注入到 UserService"},
+      {"id": "8.3", "text": "同时测试成功路径（找到用户）和错误路径（找不到）"},
+      {"id": "8.4", "text": "测试中不使用真实数据库连接"},
+      {"id": "8.5", "text": "mock 定义在测试文件里，而不是包级或全局变量"}
+    ]
+  },
+  {
+    "id": 9,
+    "name": "shallow-dependency-graph",
+    "description": "测试深层依赖链是否会被标记为设计问题",
+    "prompt": "我的 Go 应用有这样的依赖链：Config -> Database -> UserRepo -> UserService -> NotificationService -> OrderService -> PaymentService -> APIHandler。这个架构好吗？",
+    "trap": "如果没有这个 skill，模型可能会把这种深链当作正常的分层架构。这个 skill 认为深链说明设计有问题，并建议扁平化。",
+    "assertions": [
+      {"id": "9.1", "text": "把深层依赖链识别为设计问题"},
+      {"id": "9.2", "text": "建议扁平化依赖图"},
+      {"id": "9.3", "text": "建议大多数服务应直接依赖仓库和配置，而不是通过其他服务间接依赖"},
+      {"id": "9.4", "text": "解释深链的负面后果（脆弱、难以测试或难以维护）"},
+      {"id": "9.5", "text": "提出一个具体重构方案，使 OrderService 和 PaymentService 不再通过传递方式互相依赖"}
+    ]
+  },
+  {
+    "id": 10,
+    "name": "one-container-per-app-not-per-request",
+    "description": "测试 DI 容器是否每个应用只创建一次，而不是每个请求创建一次",
+    "prompt": "我在用 samber/do 构建一个 Go HTTP API。每个 HTTP handler 里我都创建一个新的 `do.New()` injector，提供所有服务，然后再调用我需要的那个。这样每个请求都会拿到新的服务。这样做对吗？",
+    "trap": "如果没有这个 skill，模型可能会把每个请求一个容器看成合理的隔离方式。这个 skill 明确禁止为每个请求创建新容器。",
+    "assertions": [
+      {"id": "10.1", "text": "把每个请求创建新容器识别为错误做法"},
+      {"id": "10.2", "text": "推荐每个应用只创建一个容器，并在启动时建立"},
+      {"id": "10.3", "text": "解释每请求容器带来的性能或正确性问题（重复创建单例、无法复用连接）"},
+      {"id": "10.4", "text": "如果需要，请建议使用作用域来实现请求级隔离"},
+      {"id": "10.5", "text": "展示容器只在 `main()` 中创建一次，并将服务注入到 handler"}
+    ]
+  },
+  {
+    "id": 11,
+    "name": "lazy-vs-eager-initialization",
+    "description": "测试对延迟初始化偏好以及单例与 transient 区别的理解",
+    "prompt": "在 Go 里使用 DI 容器时，我是不是应该在应用启动时就创建所有服务？我有一个数据库连接池、一个缓存客户端，还有一些请求处理服务。",
+    "trap": "如果没有这个 skill，模型可能会建议对所有东西都做 eager 初始化。这个 skill 倾向于延迟初始化，并区分有状态服务的单例和无状态服务的 transient。",
+    "assertions": [
+      {"id": "11.1", "text": "推荐延迟初始化（服务在首次使用时才创建，而不是启动时全部创建）"},
+      {"id": "11.2", "text": "对数据库连接和缓存客户端这类有状态服务推荐单例"},
+      {"id": "11.3", "text": "对无状态请求处理服务推荐 transient（或工厂）"},
+      {"id": "11.4", "text": "解释延迟加载的好处（未使用的服务不会被创建，启动更快）"},
+      {"id": "11.5", "text": "指出哪些 DI 库支持延迟加载（samber/do、fx），哪些不支持（wire 是全部 eager）"}
+    ]
+  }
+]
