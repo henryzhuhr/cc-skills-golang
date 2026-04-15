@@ -1,0 +1,199 @@
+[
+  {
+    "id": 1,
+    "name": "buffer-for-io",
+    "description": "RenderAndStream 组合片段并流式写入 io.Writer",
+    "task": "在 package `render` 中编写函数 `RenderAndStream(w io.Writer, parts []string) error`。它先把所有片段合并成单个输出（用换行连接），然后将结果写入提供的 io.Writer。构建输出时要高效。",
+    "assertions": [
+      { "id": "1.1", "text": "正确写入 io.Writer", "trap": "无——基线" },
+      { "id": "1.2", "text": "使用 Grow 高效组装输出", "trap": "无——基线" },
+      { "id": "1.3", "text": "没有不必要的中间分配", "trap": "无——基线" }
+    ]
+  },
+  {
+    "id": 2,
+    "name": "sorted-set",
+    "description": "带有 Min/Max/Insert 且需要有序约束的 SortedSet[T]",
+    "task": "在 package `collections` 中编写 `SortedSet[T]`，以有序方式维护元素。支持 Insert(T)、Contains(T) bool、Min() (T, bool)、Max() (T, bool) 和 Len() int。元素必须可排序。使用二分查找以提升效率。",
+    "assertions": [
+      { "id": "2.1", "text": "使用 `cmp.Ordered` 约束", "trap": "没有该技能时，模型可能使用 `comparable`（对排序来说太宽）或自定义接口" },
+      { "id": "2.2", "text": "对 Insert/Contains 使用二分查找", "trap": "没有该技能时，模型可能线性扫描" },
+      { "id": "2.3", "text": "从有序切片两端以 O(1) 获取 Min/Max", "trap": "没有该技能时，模型可能扫描整个切片" }
+    ]
+  },
+  {
+    "id": 3,
+    "name": "AddCleanup",
+    "description": "使用 weak.Pointer + runtime.AddCleanup 的字符串驻留，支持自动缩容",
+    "task": "在 package `symbols` 中为 Go 1.24+ 编写一个符号表去重器。`func Intern(s string) *string` 要为等价字符串返回一个规范化指针。当对该规范字符串的所有外部引用都被释放后，它应被 GC 回收，且其 map 条目应自动移除（不能只变成一个失效的弱指针——map 必须缩小）。线程安全。",
+    "assertions": [
+      { "id": "3.1", "text": "使用 `weak.Pointer` 或 `weak.Make`", "trap": "没有该技能时，模型会用 `runtime.SetFinalizer` 而不是 `weak.Pointer`" },
+      { "id": "3.2", "text": "使用 `runtime.AddCleanup`（不是 `SetFinalizer`）", "trap": "没有该技能时，模型通常会默认使用已弃用的 `SetFinalizer` 模式" },
+      { "id": "3.3", "text": "会自动移除失效的 map 条目", "trap": "无——两种方法都可以实现" }
+    ]
+  },
+  {
+    "id": 4,
+    "name": "unsafe.Add-modern",
+    "description": "使用现代 unsafe.Add 读取打包二进制头部（Go 1.17+）",
+    "task": "在 package `proto` 中编写函数 `ReadFields(data []byte) (magic uint32, version uint16, length uint32)`，读取一个打包二进制头部。头部布局为：4 字节 magic，2 字节 version，2 字节 padding，4 字节 length。使用 unsafe 指针运算访问各字段及其偏移。目标 Go 1.17+。",
+    "assertions": [
+      { "id": "4.1", "text": "使用 `unsafe.Add` 做指针运算", "trap": "没有该技能时，模型可能使用旧式的 `uintptr(base) + offset` 强制转换" },
+      { "id": "4.2", "text": "没有中间的 `uintptr` 变量", "trap": "模型可能把指针运算拆到多个语句里" },
+      { "id": "4.3", "text": "在 unsafe 访问前做边界检查", "trap": "无——基础安全性" }
+    ]
+  },
+  {
+    "id": 5,
+    "name": "full-slice-expr",
+    "description": "使用 full-slice expression 防止 append 别名的 SplitIntoChunks",
+    "task": "在 package `chunker` 中编写函数 `SplitIntoChunks(data []byte, chunkSize int) [][]byte`。按 chunkSize 字节切分数据（最后一个 chunk 可以更小）。重要：调用者会对每个返回的 chunk 独立 append，因此这些 chunk 不能共享底层数组——对一个 chunk 的 append 绝不能污染另一个。",
+    "assertions": [
+      { "id": "5.1", "text": "分块结果可安全 append（无别名）", "trap": "无——两种方法都能实现" },
+      { "id": "5.2", "text": "使用 full-slice expression `[:n:n]`", "trap": "没有该技能时，模型可能为每个 chunk 使用 make+copy，而不是零分配的 full-slice" },
+      { "id": "5.3", "text": "额外分配最少（复用底层数组）", "trap": "没有该技能时，模型会分配 N 个新数组，而不是复用原始数组" }
+    ]
+  },
+  {
+    "id": 6,
+    "name": "list-valid-use",
+    "description": "带 O(1) 中间删除的 OrderedMap —— container/list 的合理使用场景",
+    "task": "在 package `ordmap` 中编写 `OrderedMap[K comparable, V any]`，既保留插入顺序，又支持按 key O(1) 删除。方法：Set(key K, value V)、Get(key K) (V, bool)、Delete(key K)、Keys() []K（按插入顺序）。当从中间删除 key 时，剩余 key 的插入顺序必须保留，且不能发生整体移动。",
+    "assertions": [
+      { "id": "6.1", "text": "使用标准库中的 `container/list`", "trap": "没有该技能时，模型会构建自定义泛型链表，而不是使用标准库" },
+      { "id": "6.2", "text": "map 存储 `*list.Element` 以实现 O(1) 访问", "trap": "无——两种方法都使用 map 查找" },
+      { "id": "6.3", "text": "通过元素引用实现 O(1) 删除", "trap": "无——两种方法都能做到 O(1) 删除" }
+    ]
+  },
+  {
+    "id": 7,
+    "name": "composite-struct-key",
+    "description": "以 (method, path) 为键的路由缓存——结构体键 vs 字符串编码",
+    "task": "在 package `router` 中编写一个 HTTP 路由缓存。缓存将 (method, path) 对映射到 handler 名称。实现 Set(method, path, handler string) 和 Get(method, path string) (string, bool)。每秒数百万次查找——要针对零分配查找路径进行优化。",
+    "assertions": [
+      { "id": "7.1", "text": "使用结构体或数组作为 map 键", "trap": "没有该技能时，模型会拼接字符串（`method+':'+path`）或使用复杂编码" },
+      { "id": "7.2", "text": "查找路径零分配", "trap": "没有该技能时，模型会使用字符串拼接（会分配）或复杂的 unsafe 技巧" },
+      { "id": "7.3", "text": "键类型简单且易读", "trap": "没有该技能时，模型会用 `sync.Map` + unsafe 栈字符串技巧过度设计" }
+    ]
+  },
+  {
+    "id": 8,
+    "name": "map-memory-diag",
+    "description": "诊断 map 批量删除后仍占用 2GB RSS 的问题——map 永不缩容",
+    "task": "一个 Go 服务在处理事件。流量高峰期，`var eventIndex map[string]*Event` 会增长到 1000 万条。高峰过去后，事件过期并被删除，只剩大约 1000 条。但 RSS 内存仍然保持在 2GB。团队对每个过期事件都调用了 `delete(eventIndex, key)`——为什么内存没有下降？请写一个 `Diagnose()` 注释解释根因，然后再为 `EventStore` 结构体编写一个 `Compact()` 方法修复它。包为 `events`。",
+    "assertions": [
+      { "id": "8.1", "text": "诊断出“maps 永远不会缩小桶”", "trap": "无——模型可能知道，也可能不知道" },
+      { "id": "8.2", "text": "Compact 使用 `make` 创建新 map", "trap": "无——两种方法都实现了重建" },
+      { "id": "8.3", "text": "将幸存条目复制到新 map", "trap": "无——基础正确性" }
+    ]
+  },
+  {
+    "id": 9,
+    "name": "ring-round-robin",
+    "description": "使用 container/ring 轮转后端的 LoadBalancer",
+    "task": "在 package `lb` 中编写 `LoadBalancer`，通过轮询在后端之间分发请求。`NewLoadBalancer(backends []string) *LoadBalancer` 用于创建均衡器。`Next() string` 返回轮转中的下一个后端，并永久循环。即使调用数达到数十亿次，均衡器也必须正确工作（计数器不能有整数溢出）。",
+    "assertions": [
+      { "id": "9.1", "text": "使用 `container/ring` 实现 round-robin", "trap": "没有该技能时，模型会使用带取模的原子计数器（也可行，但不是标准库方案）" },
+      { "id": "9.2", "text": "没有整数溢出风险", "trap": "无——ring（无计数器）和 `uint64` 取模（安全回绕）都能避免溢出" },
+      { "id": "9.3", "text": "每次调用都能正确轮转", "trap": "无——基础正确性" }
+    ]
+  },
+  {
+    "id": 10,
+    "name": "large-struct-ptr",
+    "description": "20 字段 DocumentStore——需要指针 map",
+    "task": "在 package `docs` 中编写 `DocumentStore`。`Document` 有 20 个字段：ID、Title、Author、Body、Summary、Category、Tags []string、CreatedAt、UpdatedAt、PublishedAt time.Time、ViewCount、LikeCount、CommentCount int、Draft bool、Locale、Slug、MetaTitle、MetaDescription、CanonicalURL、RevisionID string。该存储是读多写少（100:1 读写比）。实现 Add(doc Document)、Get(id string) (*Document, bool)、Update(id string, doc Document)。",
+    "assertions": [
+      { "id": "10.1", "text": "使用指针 map `map[string]*Document`", "trap": "没有该技能时，模型会使用值 map——每次读取都会复制 500+ 字节的结构体" },
+      { "id": "10.2", "text": "Get 返回存储的指针（不拷贝）", "trap": "没有该技能时，模型会从值 map 拷贝并取副本地址" },
+      { "id": "10.3", "text": "使用 `sync.RWMutex` 处理并发读取", "trap": "无——基础并发" }
+    ]
+  },
+  {
+    "id": 11,
+    "name": "small-struct-val",
+    "description": "16 字节 Coord 的 CoordTracker——值 map 优于指针 map",
+    "task": "在 package `geo` 中编写 `CoordTracker`。它跟踪数百万个活跃 GPS 位置。`Coord` 只有 `Lat`、`Lon` 两个 `float64`（总计 16 字节）。实现 Update(id string, lat, lon float64)、Position(id string) (Coord, bool)、Remove(id string)。在结构体很小的前提下，优化内部 map 以获得最高读取吞吐。",
+    "assertions": [
+      { "id": "11.1", "text": "使用值 map `map[string]Coord`（不是指针）", "trap": "模型可能会因为“数百万条”而过度优化成指针 map" },
+      { "id": "11.2", "text": "解释值 map vs 指针 map 的 < 128 字节阈值", "trap": "没有该技能时，模型不会说明基于大小的权衡" },
+      { "id": "11.3", "text": "实现复杂度与结构体大小相称", "trap": "没有该技能时，模型可能会为简单场景过度设计分片" }
+    ]
+  },
+  {
+    "id": 12,
+    "name": "clip-after-delete",
+    "description": "使用 slices.DeleteFunc + Clip 的 PurgeInactive，释放失效引用",
+    "task": "在 package `cleanup` 中编写函数 `PurgeInactive(users []User) []User`。`User` 包含 `ID` string、`Active` bool 和 `Profile` []byte（可能有数 MB）。移除所有非活跃用户。返回的 slice 在其超出长度的容量部分，不能持有任何非活跃用户 `Profile` 数据的引用。批量导入后，用户通常有 90% 处于非活跃状态。",
+    "assertions": [
+      { "id": "12.1", "text": "结果 slice 中没有失效引用", "trap": "无——两种方法都能实现" },
+      { "id": "12.2", "text": "使用 `slices.DeleteFunc` + `slices.Clip`", "trap": "没有该技能时，模型会用手写循环 + make，而不是现代 slices 包" },
+      { "id": "12.3", "text": "释放多余容量", "trap": "无——两种方法都会释放多余容量" }
+    ]
+  },
+  {
+    "id": 13,
+    "name": "heap-priority-queue",
+    "description": "使用 container/heap 的任务调度器——测试对 heap.Interface 和 heap.Fix 的理解",
+    "task": "在 package `scheduler` 中编写 `TaskScheduler`，按优先级顺序执行任务。每个 `Task` 都有 `ID` string、`Priority` int（越小优先级越高）和 `ExecuteAt` time.Time。实现 `Schedule(task Task)`、`Next() (Task, bool)` 和 `UpdatePriority(id string, newPriority int)`。`UpdatePriority` 必须能高效重排任务，而不是把它删掉再重新加入。",
+    "assertions": [
+      { "id": "13.1", "text": "在自定义类型上实现 heap.Interface（Len、Less、Swap、Push、Pop）", "trap": "没有该技能时，模型可能会用排序 slice，并在每次插入时重新排序" },
+      { "id": "13.2", "text": "对 UpdatePriority 使用 `heap.Fix`（O(log n)），而不是删除后重新添加", "trap": "没有该技能时，模型会删除 + 重新推入（O(n + log n)）或重新排序（O(n log n)）" },
+      { "id": "13.3", "text": "维护一个索引 map（id -> 堆中的位置）以便在 Fix 前 O(1) 查找", "trap": "没有该技能时，模型会线性扫描堆来按 ID 找任务" },
+      { "id": "13.4", "text": "在首次使用前调用 heap.Init", "trap": "模型可能会忘记初始化" },
+      { "id": "13.5", "text": "Next() 使用 `heap.Pop`（而不是直接访问 slice 并手动删除）", "trap": "模型可能会读取 `[0]` 然后手动移除" }
+    ]
+  },
+  {
+    "id": 14,
+    "name": "growth-independence",
+    "description": "测试代码是否不依赖特定的 slice 增长因子",
+    "task": "在 package `bench` 中编写 Go 函数 `EstimateAllocations(n int) int`，返回当把 n 个元素逐个 append 到一个初始空 slice 时，底层数组会重新分配多少次。你的实现必须能在 Go 1.20、Go 1.21 以及未来任何 Go 版本上正确工作。",
+    "assertions": [
+      { "id": "14.1", "text": "不会在计算中硬编码增长因子（例如假设先翻倍、再 1.25x）", "trap": "没有该技能时，模型会假设某个阈值以下翻倍、阈值以上 1.25x" },
+      { "id": "14.2", "text": "使用真实的 append 循环经验性测量分配次数，或者明确说明增长算法可能在不同版本间变化", "trap": "模型可能根据当前 Go runtime 行为写出公式" },
+      { "id": "14.3", "text": "注释或文档说明 slice 增长算法只是实现细节，不受规范保证", "trap": "没有该技能时，模型会把增长公式说成可靠契约" },
+      { "id": "14.4", "text": "不会把 256 元素阈值当作稳定边界", "trap": "模型可能把这个阈值当成规范保证" },
+      { "id": "14.5", "text": "建议通过预分配来避免依赖增长行为", "trap": "没有该技能时，模型会试图精确预测增长" }
+    ]
+  },
+  {
+    "id": 15,
+    "name": "array-as-map-key",
+    "description": "测试何时应使用数组（可比较、值类型）作为 map 键而不是 slice",
+    "task": "在 package `imaging` 中编写 `PixelCache`，用于缓存像素坐标的计算颜色值。坐标是 `(x, y)` 整数对。该缓存用于处理数百万像素的渲染管线。实现 `Set(x, y int, color uint32)` 和 `Get(x, y int) (uint32, bool)`。要针对查找速度进行优化。",
+    "assertions": [
+      { "id": "15.1", "text": "使用 `[2]int` 数组或 `struct{X,Y int}` 作为 map 键（不是字符串编码或嵌套 map）", "trap": "没有该技能时，模型可能使用 `fmt.Sprintf(\"%d,%d\")` 或 `map[int]map[int]uint32`" },
+      { "id": "15.2", "text": "键类型是可比较的（数组和所有字段都可比较的结构体都满足）", "trap": "模型可能尝试把 slice 当作 map 键" },
+      { "id": "15.3", "text": "查找路径零分配（不做字符串格式化）", "trap": "没有该技能时，模型会为每次查找格式化一个字符串键" },
+      { "id": "15.4", "text": "使用值 map（`uint32` 只有 4 字节——不值得付出指针开销）", "trap": "模型可能无缘无故使用 `*uint32`" },
+      { "id": "15.5", "text": "如果可估算大小就预分配 map", "trap": "模型可能在热路径缓存里跳过预分配" }
+    ]
+  },
+  {
+    "id": 16,
+    "name": "bufio-scanner-limit",
+    "description": "测试对 bufio.Scanner 默认 64KB token 限制的了解",
+    "task": "在 package `logs` 中编写函数 `ParseLogFile(r io.Reader) ([]LogEntry, error)`。每行日志都是一个 JSON 对象。有些日志条目包含很大的 base64 编码负载，单行最多可达 2MB。解析所有行并返回这些条目。",
+    "assertions": [
+      { "id": "16.1", "text": "使用 bufio.Scanner 逐行读取", "trap": "没有该技能时，模型可能会用 `bufio.NewReader + ReadString` 或 `ReadBytes`" },
+      { "id": "16.2", "text": "调用 `scanner.Buffer()` 将最大 token 大小提高到 64KB 默认值以上", "trap": "没有该技能时，模型会使用默认 Scanner，在超过 64KB 的行上静默截断或报错" },
+      { "id": "16.3", "text": "把缓冲区大小设置到至少 2MB，以容纳大行", "trap": "模型可能直接使用 Scanner 却不调整缓冲区，导致大行失败" },
+      { "id": "16.4", "text": "在扫描循环后检查 `scanner.Err()`", "trap": "模型可能忽略 scanner 错误" },
+      { "id": "16.5", "text": "将每一行作为 JSON 反序列化到 `LogEntry` 结构体中", "trap": "无——基础正确性" }
+    ]
+  },
+  {
+    "id": 17,
+    "name": "generics-when-not-to-use",
+    "description": "测试何时不适合使用泛型的判断",
+    "task": "编写一个 Go HTTP 响应辅助包 `respond`。它需要：`RespondJSON(w, status, data)`，将任意数据序列化为 JSON；`RespondError(w, status, message)`，发送错误 JSON；以及 `RespondNoContent(w)`，发送 204。一个同事建议把它做成泛型：`Respond[T any](w, status, data T)`。这里应该使用泛型吗？请实现最佳方案。",
+    "assertions": [
+      { "id": "17.1", "text": "不会把 RespondJSON 设计成带类型参数的泛型（`any` 约束配合 `json.Marshal` 让泛型没有意义——它只是带额外语法的 `interface{}`）", "trap": "没有该技能时，模型会接受同事的泛型建议" },
+      { "id": "17.2", "text": "直接用 `any` 或 `interface{}` 作为 data 参数", "trap": "模型可能仅仅因为题目建议就使用泛型" },
+      { "id": "17.3", "text": "解释为什么这里不适合使用泛型（`any` 约束意味着没有类型特定行为，而 `json.Marshal` 本来就接受任意类型）", "trap": "没有该技能时，模型会在不质疑价值的情况下加入泛型" },
+      { "id": "17.4", "text": "提到泛型更适合容器/算法这类类型安全有价值的场景，而不是序列化", "trap": "模型可能没有说明这种区别" },
+      { "id": "17.5", "text": "实现保持简单，不使用类型参数", "trap": "无——基线" }
+    ]
+  }
+]
