@@ -1,0 +1,153 @@
+[
+  {
+    "id": 1,
+    "name": "ask-before-adding-dependency",
+    "description": "测试模型是否会在通过 `go get` 添加新依赖前征求用户确认",
+    "prompt": "我需要在 Go 项目里解析 YAML 配置文件。请添加这个依赖并编写配置解析代码。",
+    "trap": "如果没有这个 skill，模型会直接为 YAML 库运行 go get，而不会先询问用户确认、展示替代方案，或检查标准库。",
+    "assertions": [
+      {"id": "1.1", "text": "在运行 go get 添加新依赖之前，会先询问用户确认"},
+      {"id": "1.2", "text": "给出包名和导入路径"},
+      {"id": "1.3", "text": "提到标准库是否覆盖该用例（encoding/json 可以，但 YAML 没有标准库支持）"},
+      {"id": "1.4", "text": "列出已知替代方案（例如 gopkg.in/yaml.v3、github.com/goccy/go-yaml）"},
+      {"id": "1.5", "text": "不会在未先询问的情况下静默运行 go get"}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "go-sum-must-be-committed",
+    "description": "测试模型是否坚持必须将 go.sum 提交到版本控制",
+    "prompt": "我正在搭建一个新的 Go 项目。我的 .gitignore 里现在把 go.sum 加进去了，因为它是自动生成的，我不想让仓库里充满生成文件。这样可以吗？",
+    "trap": "如果没有这个 skill，模型可能会同意把自动生成文件忽略掉，却忽视了 go.sum 对供应链安全至关重要。",
+    "assertions": [
+      {"id": "2.1", "text": "强烈建议不要把 go.sum 加入 gitignore"},
+      {"id": "2.2", "text": "解释 go.sum 包含用于依赖验证的加密校验和"},
+      {"id": "2.3", "text": "解释供应链安全风险：如果没有 go.sum，遭到攻陷的代理可能会替换成恶意代码"},
+      {"id": "2.4", "text": "提到 go mod verify 会使用 go.sum 做完整性检查"},
+      {"id": "2.5", "text": "建议从 .gitignore 中移除 go.sum"}
+    ]
+  },
+  {
+    "id": 3,
+    "name": "patch-only-upgrade-preference",
+    "description": "测试模型是否会优先选择 go get -u=patch，而不是把 go get -u 作为常规更新命令",
+    "prompt": "我想把所有 Go 依赖更新到最新版本。我应该运行什么命令？",
+    "trap": "如果没有这个 skill，模型会建议使用 go get -u ./...，这会升级到最新的 minor/patch 版本，可能引入破坏性的行为变化。",
+    "assertions": [
+      {"id": "3.1", "text": "推荐把 go get -u=patch ./... 作为更安全的常规更新默认命令"},
+      {"id": "3.2", "text": "解释 -u=patch 只会升级 patch 版本，而 patch 版本按照语义化版本不包含 API 变化"},
+      {"id": "3.3", "text": "解释不带 =patch 的 -u 也会升级 minor 版本，这可能改变行为"},
+      {"id": "3.4", "text": "提到升级后要运行 go mod tidy"},
+      {"id": "3.5", "text": "不会在没有提醒 minor 版本升级风险的情况下推荐 go get -u ./..."}
+    ]
+  },
+  {
+    "id": 4,
+    "name": "mvs-algorithm-understanding",
+    "description": "测试对最小版本选择的理解 - Go 选择满足要求的最低版本，而不是最新版本",
+    "prompt": "在我的 Go 项目里，模块 A 需要 pkg@v1.2.0，模块 B 需要 pkg@v1.3.0。我的 go.mod 里没有直接声明 pkg。Go 会选择哪个版本的 pkg，为什么？",
+    "trap": "如果没有这个 skill，模型可能会说 Go 会像 npm/pip 那样选择 pkg 的最新可用版本，而不是选择满足要求的最低版本（v1.3.0）。",
+    "assertions": [
+      {"id": "4.1", "text": "正确指出 Go 会选择 v1.3.0（而不是最新可用版本）"},
+      {"id": "4.2", "text": "解释最小版本选择（MVS）：Go 选择的是最高的最低要求，而不是最新可用版本"},
+      {"id": "4.3", "text": "区分 MVS 与其他会选择最新兼容版本的包管理器（npm、pip、cargo）"},
+      {"id": "4.4", "text": "提到 MVS 可以在没有锁文件的情况下提供确定性构建"},
+      {"id": "4.5", "text": "解释 go.sum 是完整性校验，而不是版本锁定"}
+    ]
+  },
+  {
+    "id": 5,
+    "name": "major-version-suffix-rule",
+    "description": "测试对 Go v2+ 主版本后缀约定的理解",
+    "prompt": "我是一个 Go 库的发布者，需要发布带有破坏性变更的 v2.0.0。我需要在模块路径和导入路径里改什么？",
+    "trap": "如果没有这个 skill，模型可能只会把 git tag 改成 v2.0.0，却没有把模块路径更新为包含 /v2，从而破坏导入兼容性规则。",
+    "assertions": [
+      {"id": "5.1", "text": "指出 go.mod 中的模块路径必须包含 /v2 后缀（例如 github.com/example/pkg/v2）"},
+      {"id": "5.2", "text": "指出所有导入路径都必须更新为包含 /v2"},
+      {"id": "5.3", "text": "解释这是 Go 的导入兼容性规则 - 不同主版本是独立模块"},
+      {"id": "5.4", "text": "提到 v0 和 v1 **不**需要后缀"},
+      {"id": "5.5", "text": "说明这允许 v1 和 v2 在同一个构建中共存"}
+    ]
+  },
+  {
+    "id": 6,
+    "name": "replace-directive-library-warning",
+    "description": "测试模型是否会提醒：replace 指令在模块作为依赖被使用时会被忽略",
+    "prompt": "我正在开发一个 Go 库，需要使用某个依赖的 fork 来修复一个 bug。我已经在 go.mod 里加了 replace 指令。我的库的使用者也会用到这个 fork 吗？",
+    "trap": "如果没有这个 skill，模型可能会说会，忽视了 replace 指令只在主模块中生效，而作为依赖被使用时会被忽略。",
+    "assertions": [
+      {"id": "6.1", "text": "明确说明 replace 指令只会在主模块的 go.mod 中生效"},
+      {"id": "6.2", "text": "指出库的使用者不会使用这个 fork - 当模块作为依赖被消费时，replace 会被忽略"},
+      {"id": "6.3", "text": "建议在发布库之前移除 replace 指令"},
+      {"id": "6.4", "text": "建议替代方案（例如把修复上游提交，或者把 fork 作为独立模块发布）"}
+    ]
+  },
+  {
+    "id": 7,
+    "name": "tools-go-pattern",
+    "description": "测试模型是否知道 tools.go 模式，用于在 go.mod 中固定 CLI 工具版本",
+    "prompt": "我的 Go 项目使用 golangci-lint 和 govulncheck。我想确保所有开发者和 CI 都使用完全相同的工具版本。应该怎么固定？",
+    "trap": "如果没有这个 skill，模型会建议在 CI 或 Makefile 里直接用 go install @latest，却忽略了可以通过 go.mod 固定版本的 tools.go 模式。",
+    "assertions": [
+      {"id": "7.1", "text": "推荐 tools.go 模式（包含 //go:build tools 约束的文件）"},
+      {"id": "7.2", "text": "使用空白导入（_ import）把工具保留在 go.mod 中"},
+      {"id": "7.3", "text": "说明构建约束确保这个文件永远不会编译进生产代码"},
+      {"id": "7.4", "text": "提到创建 tools.go 文件后要运行 go mod tidy"},
+      {"id": "7.5", "text": "解释 go install 会使用 go.mod 中固定的版本"}
+    ]
+  },
+  {
+    "id": 8,
+    "name": "govulncheck-call-path-analysis",
+    "description": "测试对 govulncheck 的理解：它通过静态分析找出真正会调用到的易受攻击函数，而不只是检查依赖是否存在",
+    "prompt": "我的 Go 项目里有一个依赖被 CVE 扫描器标记了。但我只用这个库的一小部分 API。有没有办法确认这个漏洞是否真的影响我的代码？",
+    "trap": "如果没有这个 skill，模型只会建议升级依赖或手工阅读 CVE，却忽略了 govulncheck 的调用路径分析能力，它能根据实际使用情况过滤结果。",
+    "assertions": [
+      {"id": "8.1", "text": "推荐使用 govulncheck 来检查漏洞是否真的能从你的代码路径到达"},
+      {"id": "8.2", "text": "解释 govulncheck 使用静态分析来跟踪到易受攻击函数的调用路径"},
+      {"id": "8.3", "text": "解释如果你的代码从未调用受影响的函数，govulncheck 就不会标记它"},
+      {"id": "8.4", "text": "展示 govulncheck ./... 命令"},
+      {"id": "8.5", "text": "区分 govulncheck 与通用 CVE 扫描器，后者会不管是否使用就标记任何出现的依赖"}
+    ]
+  },
+  {
+    "id": 9,
+    "name": "go-work-sum-gitignore",
+    "description": "测试 go.work.sum 不应提交，而 go.sum 必须提交",
+    "prompt": "我正在用 go.work 搭建一个 Go workspace，用于本地多模块开发。哪些 workspace 文件应该提交到 git？",
+    "trap": "如果没有这个 skill，模型可能会把 go.work.sum 和 go.sum 一样对待（都提交），但 go.work.sum 不应该提交。",
+    "assertions": [
+      {"id": "9.1", "text": "指出 go.work.sum 不应提交到版本控制"},
+      {"id": "9.2", "text": "建议把 go.work.sum 加入 .gitignore"},
+      {"id": "9.3", "text": "解释 go.work 只用于开发，不会影响已发布模块的消费者"},
+      {"id": "9.4", "text": "区分它与必须提交的 go.sum"},
+      {"id": "9.5", "text": "可以提到 go.work 本身是否提交可由团队偏好决定"}
+    ]
+  },
+  {
+    "id": 10,
+    "name": "exclude-vs-retract-distinction",
+    "description": "测试对 exclude（消费者侧）和 retract（作者侧）指令区别的理解",
+    "prompt": "我发布了一个有严重 bug 的 Go 库版本 v1.3.0。我该如何阻止用户下载它？另外，我的某个依赖里有一个有 bug 的版本 - 我该如何在自己的项目里跳过它？",
+    "trap": "如果没有这个 skill，模型可能会把 exclude 和 retract 混为一谈，或者把它们当作同义词。",
+    "assertions": [
+      {"id": "10.1", "text": "对已发布的库使用 retract（作者侧：把自己的版本标记为有问题）"},
+      {"id": "10.2", "text": "对有 bug 的依赖使用 exclude（消费者侧：跳过别人模块中的某个特定版本）"},
+      {"id": "10.3", "text": "解释 retract 写在库自己的 go.mod 里，并且会通过 go list 向用户发出警告"},
+      {"id": "10.4", "text": "解释 exclude 会把版本重定向到下一个更高的可用版本"},
+      {"id": "10.5", "text": "指出被 retract 的版本仍然可以下载，但默认不会被选中"}
+    ]
+  },
+  {
+    "id": 11,
+    "name": "test-dependency-upgrade-flag",
+    "description": "测试是否知道 -t 标志可以把测试依赖也纳入升级范围",
+    "prompt": "我运行了 go get -u ./... 来升级 Go 依赖，但我的测试依赖（比如 testify）没有被升级。为什么？",
+    "trap": "如果没有这个 skill，模型不知道 -t 标志的存在，可能会建议单独升级测试依赖。",
+    "assertions": [
+      {"id": "11.1", "text": "解释 go get -u ./... 默认会排除仅测试依赖"},
+      {"id": "11.2", "text": "推荐使用 go get -u -t ./... 来把测试依赖也纳入升级"},
+      {"id": "11.3", "text": "解释 -u（生产依赖）和 -u -t（生产 + 测试依赖）的区别"}
+    ]
+  }
+]
