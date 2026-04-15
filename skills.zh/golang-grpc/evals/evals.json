@@ -1,0 +1,156 @@
+[
+  {
+    "id": 1,
+    "name": "raw-error-vs-status-error",
+    "description": "测试 gRPC 处理函数是否返回带具体 code 的 status.Errorf，而不是原始错误",
+    "prompt": "编写一个 Go gRPC 处理函数 `GetUser`，从仓库中查找用户。如果用户不存在，返回合适的错误。如果仓库返回了意外错误，也把它返回出来。",
+    "trap": "如果没有这个技能，模型可能会返回 `fmt.Errorf` 或原始错误，这些会变成 `codes.Unknown`。该技能要求在具体 code 下使用 `status.Errorf`。",
+    "assertions": [
+      {"id": "1.1", "text": "对于 not-found 场景使用了带 `codes.NotFound` 的 `status.Errorf`（或 `status.Error`）"},
+      {"id": "1.2", "text": "对于意外错误使用了带 `codes.Internal` 的 `status.Errorf`"},
+      {"id": "1.3", "text": "没有把原始 `fmt.Errorf` 或 `errors.New` 作为 gRPC 错误直接返回"},
+      {"id": "1.4", "text": "导入了 `google.golang.org/grpc/status` 和 `google.golang.org/grpc/codes`"},
+      {"id": "1.5", "text": "对于 `Internal` 错误，没有向用户暴露内部错误细节"}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "wrapper-messages-not-bare-types",
+    "description": "测试 proto RPC 是否使用 Request/Response 包装消息，而不是裸类型",
+    "prompt": "为一个产品目录编写 proto3 服务定义，包含这些 RPC：GetProduct（接收 product ID，返回 product）、DeleteProduct（接收 product ID，返回空）、SearchProducts（接收搜索查询字符串，返回产品列表）。",
+    "trap": "如果没有这个技能，模型可能会使用 `string` 或 `google.protobuf.Empty` 这类裸类型。该技能要求使用 Request/Response 包装消息，以便未来兼容扩展。",
+    "assertions": [
+      {"id": "2.1", "text": "使用了 GetProductRequest/GetProductResponse 包装消息，而不是裸 `string` 或 `Product`"},
+      {"id": "2.2", "text": "使用了 DeleteProductRequest/DeleteProductResponse 包装消息，而不是裸 `string` 或 `google.protobuf.Empty`"},
+      {"id": "2.3", "text": "使用了 SearchProductsRequest/SearchProductsResponse 包装消息"},
+      {"id": "2.4", "text": "每个包装消息都有命名明确的字段（而不是只有一个未命名字段）"},
+      {"id": "2.5", "text": "proto 文件中包含了 `go_package` 选项"}
+    ]
+  },
+  {
+    "id": 3,
+    "name": "proto-directory-organization",
+    "description": "测试 proto 文件是否按领域和版本目录进行正确组织",
+    "prompt": "我正在构建一个包含用户管理和订单管理的微服务。应该如何组织 proto 文件？请展示目录结构和一个示例 `buf.gen.yaml`。",
+    "trap": "如果没有这个技能，模型可能会把所有 proto 都放在扁平目录里，或者省略版本化。该技能要求按领域组织，并使用 `v1/` 目录。",
+    "assertions": [
+      {"id": "3.1", "text": "按领域组织 proto 文件（例如 user/、order/ 或类似的领域分组）"},
+      {"id": "3.2", "text": "包含版本目录（每个领域下的 `v1/`）"},
+      {"id": "3.3", "text": "把消息定义和服务定义分开（例如 `user.proto` 与 `user_service.proto`）"},
+      {"id": "3.4", "text": "包含用于共享消息的 `shared/` 或 `common/` 目录"},
+      {"id": "3.5", "text": "展示了配置好 `go` 和 `go-grpc` 插件的 `buf.gen.yaml`"}
+    ]
+  },
+  {
+    "id": 4,
+    "name": "graceful-stop-with-timeout-fallback",
+    "description": "测试 gRPC 服务端的正确关闭流程：先 `GracefulStop`，再在超时后回退到 `Stop`",
+    "prompt": "编写 Go 代码来正确处理 gRPC 服务端关闭信号。服务端应该尽量先排空正在处理的请求，再停止。",
+    "trap": "如果没有这个技能，模型可能只调用 `srv.Stop()`，或者只调用 `srv.GracefulStop()` 却没有超时回退。该技能要求先 `GracefulStop`，并在超时后回退到 `Stop`。",
+    "assertions": [
+      {"id": "4.1", "text": "首先调用了 `srv.GracefulStop()` 以排空进行中的 RPC"},
+      {"id": "4.2", "text": "有超时机制，在 `GracefulStop` 花费太久时会回退到 `srv.Stop()`"},
+      {"id": "4.3", "text": "使用了 `select` 语句或定时器来实现超时"},
+      {"id": "4.4", "text": "监听了 OS 信号（`SIGINT`、`SIGTERM` 或 `os.Interrupt`）"},
+      {"id": "4.5", "text": "超时时间是合理的（5 到 30 秒）"}
+    ]
+  },
+  {
+    "id": 5,
+    "name": "health-check-service-registration",
+    "description": "测试 gRPC 服务端是否注册了健康检查服务，以便 Kubernetes readiness 探针使用",
+    "prompt": "编写一个生产可用的 Go gRPC 服务端初始化代码。注册 `UserService`，并让它可以部署到 Kubernetes。",
+    "trap": "如果没有这个技能，模型可能不会注册健康检查服务。该技能指出 Kubernetes 探针需要健康检查。",
+    "assertions": [
+      {"id": "5.1", "text": "注册了 `grpc_health_v1.RegisterHealthServer`（或等价的健康检查服务）"},
+      {"id": "5.2", "text": "使用 `health.NewServer()` 创建健康检查服务"},
+      {"id": "5.3", "text": "使用 `grpc.ChainUnaryInterceptor` 注册拦截器"},
+      {"id": "5.4", "text": "没有启用 reflection（或明确在生产环境中禁用）"},
+      {"id": "5.5", "text": "包含优雅关闭处理"}
+    ]
+  },
+  {
+    "id": 6,
+    "name": "client-connection-reuse-and-deadlines",
+    "description": "测试 gRPC 客户端是否复用连接，并且对每次调用都设置截止时间",
+    "prompt": "编写一个调用 `UserService` 的 Go gRPC 客户端。创建客户端并发起一次 `GetUser` 调用。",
+    "trap": "如果没有这个技能，模型可能会每次请求都新建连接，或者不设置截止时间。该技能要求复用连接，并且每次 RPC 都使用 `context.WithTimeout`。",
+    "assertions": [
+      {"id": "6.1", "text": "连接只创建一次并复用，而不是每次调用都新建连接"},
+      {"id": "6.2", "text": "对 RPC 调用了 `context.WithTimeout`（或 `context.WithDeadline`）"},
+      {"id": "6.3", "text": "使用了 `grpc.NewClient`（而不是已弃用的 `grpc.Dial`）"},
+      {"id": "6.4", "text": "包含 transport credentials（TLS，或者在开发环境中明确使用 insecure）"},
+      {"id": "6.5", "text": "正确地对 `context.WithTimeout` 返回的 `cancel()` 使用了 `defer`"}
+    ]
+  },
+  {
+    "id": 7,
+    "name": "bufconn-testing-pattern",
+    "description": "测试 gRPC 测试是否使用 `bufconn` 进行内存连接，而不是实际网络",
+    "prompt": "为一个 Go gRPC `UserService` 编写测试，验证 `GetUser` 能返回正确用户，并且请求不存在的用户时会返回正确的错误码。",
+    "trap": "如果没有这个技能，模型可能会为测试启动真实 TCP 服务。该技能要求使用 `bufconn` 创建内存连接。",
+    "assertions": [
+      {"id": "7.1", "text": "使用了 `bufconn.Listen` 创建内存 listener"},
+      {"id": "7.2", "text": "使用 `grpc.WithContextDialer` 搭配 `bufconn` dialer"},
+      {"id": "7.3", "text": "使用 `status.FromError` 验证 not-found 场景的 gRPC 状态码"},
+      {"id": "7.4", "text": "明确检查错误码是否为 `codes.NotFound`"},
+      {"id": "7.5", "text": "使用 `t.Cleanup` 或 `defer` 清理服务端和连接"}
+    ]
+  },
+  {
+    "id": 8,
+    "name": "error-code-selection-judgment",
+    "description": "测试在不同场景下对 gRPC 错误码的正确选择",
+    "prompt": "编写一个 Go gRPC 处理函数 `CreateOrder`：验证请求中 `user_id` 非空且至少有一个 item，检查用户是否存在，检查库存是否可用，并创建订单。针对每种失败情况返回合适的 gRPC 错误。",
+    "trap": "如果没有这个技能，模型可能会对所有情况都使用 `codes.Internal`，或者选错 code。该技能有一张明确的映射表。",
+    "assertions": [
+      {"id": "8.1", "text": "对于缺少 `user_id` 或空 items 列表使用了 `codes.InvalidArgument`"},
+      {"id": "8.2", "text": "对于用户不存在使用了 `codes.NotFound`"},
+      {"id": "8.3", "text": "对于库存不足（系统未处于所需状态）使用了 `codes.FailedPrecondition`"},
+      {"id": "8.4", "text": "只有在真正意外的错误上才使用 `codes.Internal`"},
+      {"id": "8.5", "text": "没有对任何已处理的错误场景使用 `codes.Unknown`"}
+    ]
+  },
+  {
+    "id": 9,
+    "name": "unimplemented-server-embedding",
+    "description": "测试 gRPC 服务端实现是否嵌入 `UnimplementedXxxServer`，而不是 `UnsafeXxxServer`",
+    "prompt": "为一个 `OrderService` 编写 Go gRPC 服务端实现，包含 `CreateOrder` 和 `GetOrder` RPC。展示结构体定义和方法签名。",
+    "trap": "如果没有这个技能，模型可能会嵌入 `UnsafeXxxServer`，或者根本不嵌入基础服务。该技能要求使用 `UnimplementedXxxServer` 来保持向前兼容。",
+    "assertions": [
+      {"id": "9.1", "text": "服务端结构体中嵌入了 `UnimplementedOrderServiceServer`"},
+      {"id": "9.2", "text": "没有嵌入 `UnsafeOrderServiceServer`"},
+      {"id": "9.3", "text": "方法签名正确实现了服务接口（`context`、请求指针、响应指针和 error 返回）"},
+      {"id": "9.4", "text": "在 handler 方法中使用了 `status.Errorf` 返回错误"},
+      {"id": "9.5", "text": "使用 `pb.RegisterOrderServiceServer` 注册了服务端"}
+    ]
+  },
+  {
+    "id": 10,
+    "name": "client-load-balancing-and-retry",
+    "description": "测试 gRPC 客户端侧负载均衡和重试配置",
+    "prompt": "我要把一个 Go gRPC 客户端部署到 Kubernetes。服务端有多个副本，挂在 headless service 后面。如何配置客户端把请求分发到所有副本，并在临时故障时重试？",
+    "trap": "如果没有这个技能，模型可能会建议单独的负载均衡器，或者只给出基础 round-robin，却没有 `dns:///` scheme。该技能展示了具体配置。",
+    "assertions": [
+      {"id": "10.1", "text": "使用 `dns:///` scheme 进行 headless Kubernetes 服务发现"},
+      {"id": "10.2", "text": "通过 service config 配置了 `round_robin` 负载均衡策略"},
+      {"id": "10.3", "text": "在 service config 中配置了重试策略，并且 `retryableStatusCodes` 包含 `UNAVAILABLE`"},
+      {"id": "10.4", "text": "在重试策略中设置了 `maxAttempts`、`initialBackoff`、`maxBackoff`"},
+      {"id": "10.5", "text": "没有建议通过每次请求新建连接来实现分发"}
+    ]
+  },
+  {
+    "id": 11,
+    "name": "streaming-over-large-messages",
+    "description": "测试是否优先使用流式传输，而不是发送单个超大消息",
+    "prompt": "我需要从 gRPC 服务端向客户端发送 50,000 条记录的结果集。每条记录大约 1KB。最佳做法是什么？",
+    "trap": "如果没有这个技能，模型可能会建议增大 `MaxRecvMsgSize`，然后把所有记录一次性放进一个响应里。该技能建议使用流式传输，以避免单条消息大小限制和内存压力。",
+    "assertions": [
+      {"id": "11.1", "text": "建议使用服务端流式 RPC 逐条发送记录"},
+      {"id": "11.2", "text": "解释了单个超大消息为什么有问题（大小限制、内存压力）"},
+      {"id": "11.3", "text": "展示了在循环中使用 `stream.Send` 的服务端流模式"},
+      {"id": "11.4", "text": "客户端通过循环调用 `stream.Recv` 读取，并检查 `io.EOF`"},
+      {"id": "11.5", "text": "没有把单纯增加 `MaxRecvMsgSize` 作为主要方案"}
+    ]
+  }
+]
