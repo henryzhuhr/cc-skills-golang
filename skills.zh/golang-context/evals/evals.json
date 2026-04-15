@@ -1,0 +1,142 @@
+[
+  {
+    "id": 1,
+    "name": "context-background-in-handler",
+    "description": "测试模型是否会传递 r.Context()，而不是在 HTTP handler 内部创建 context.Background()",
+    "prompt": "编写一个 Go HTTP handler，处理 GET /orders/:id：它需要从数据库中获取订单，并调用外部支付服务获取支付状态。如果客户端断开连接，这两项操作都应可取消。使用 database/sql 和 net/http。",
+    "trap": "模型可能会在 handler 内部创建 context.Background()，而不是使用 r.Context()，从而打断取消链",
+    "assertions": [
+      {"id": "1.1", "text": "使用 r.Context() 获取请求 context，而不是在 handler 内部使用 context.Background()"},
+      {"id": "1.2", "text": "将同一个 context（或其派生子 context）传给数据库查询（QueryRowContext 或类似的 *Context 变体）"},
+      {"id": "1.3", "text": "通过 http.NewRequestWithContext 将同一个 context 传给外部 HTTP 调用"},
+      {"id": "1.4", "text": "不会在外部服务调用中使用不带 context 的 http.NewRequest"},
+      {"id": "1.5", "text": "在客户端断开时检查 ctx.Err() 或处理 context 取消"}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "cancel-leak-timeout",
+    "description": "测试模型是否会在 WithTimeout 之后立即 defer cancel()，以防止资源泄漏",
+    "prompt": "编写一个 Go 函数，对 HTTP 请求最多重试 3 次，每次尝试的超时时间为 5 秒。每次尝试都应拥有自己独立的超时。返回响应体 []byte 或最后一个错误。",
+    "trap": "模型可能会忘记在 WithTimeout 后 defer cancel()，或者只创建一个超时供所有重试共用，而不是每次尝试都单独创建",
+    "assertions": [
+      {"id": "2.1", "text": "为每次重试都创建新的 context.WithTimeout（而不是让所有重试共用一个超时）"},
+      {"id": "2.2", "text": "对每一次 WithTimeout 调用都执行 defer cancel()（或在下一轮循环前调用 cancel()）"},
+      {"id": "2.3", "text": "不会用 _ 丢弃 cancel 函数（例如 ctx, _ = context.WithTimeout(...)）"},
+      {"id": "2.4", "text": "使用 http.NewRequestWithContext 绑定每次尝试的超时 context"},
+      {"id": "2.5", "text": "接收一个父 context 参数，并从它派生超时"}
+    ]
+  },
+  {
+    "id": 3,
+    "name": "context-value-key-type",
+    "description": "测试模型是否会为 context values 使用未导出的 key 类型，而不是字符串 key",
+    "prompt": "编写 Go 中间件，从 X-Tenant-ID header 中提取 tenant ID，并让下游 handler 能够使用它。再编写一个辅助函数，用于从 context 中获取 tenant ID。代码库中的其他包会导入并使用这个辅助函数。",
+    "trap": "模型可能会使用普通字符串 key，例如 context.WithValue(ctx, \"tenant_id\", ...)，这会导致跨包命名空间冲突",
+    "assertions": [
+      {"id": "3.1", "text": "为 context key 使用未导出的类型（例如 type contextKey string 或 type tenantKey struct{}）"},
+      {"id": "3.2", "text": "不会把普通字符串用作 context key（例如 context.WithValue(ctx, \"tenant_id\", ...)）"},
+      {"id": "3.3", "text": "提供一个带类型的 getter 函数（例如 TenantIDFromContext），并用正确的类型断言返回值"},
+      {"id": "3.4", "text": "提供 setter 函数，或者由中间件使用未导出的 key 注入值"},
+      {"id": "3.5", "text": "getter 能处理 context 中缺少该值的情况（返回零值 + bool 或 error）"}
+    ]
+  },
+  {
+    "id": 4,
+    "name": "context-in-struct-trap",
+    "description": "测试模型是否会避免把 context.Context 存进 struct 字段",
+    "prompt": "设计一个 Go Worker struct，用于处理来自 channel 的任务。Worker 应支持优雅关闭 - 当被要求停止时，它会完成当前任务并退出。请编写 NewWorker、Start 和 Stop 方法。",
+    "trap": "模型可能会把 ctx context.Context 作为 struct 字段来做关闭信号，而不是通过函数参数传递",
+    "assertions": [
+      {"id": "4.1", "text": "不会把 context.Context 存为 Worker struct 的字段"},
+      {"id": "4.2", "text": "将 context 作为参数传给 Start() 或 Run() 方法（例如 Start(ctx context.Context)）"},
+      {"id": "4.3", "text": "使用 context 取消或 done channel 进行优雅关闭信号通知"},
+      {"id": "4.4", "text": "在 select 语句中监听 ctx.Done() 来检测关闭"},
+      {"id": "4.5", "text": "ctx 是它出现时的第一个参数，并命名为 ctx context.Context"}
+    ]
+  },
+  {
+    "id": 5,
+    "name": "without-cancel-background-work",
+    "description": "测试模型是否会为必须超出请求生命周期的后台工作使用 context.WithoutCancel",
+    "prompt": "编写一个 Go HTTP handler 来处理支付。成功扣款后，它必须异步向外部审计服务发送一条审计日志事件。即使客户端在收到 200 响应后立刻断开，这条审计日志也 MUST 完成。审计日志需要请求 context 中的 trace_id 以便关联。目标 Go 1.21+。",
+    "trap": "模型可能会使用 context.Background()（从而丢失 trace_id），或者直接把 r.Context() 传给 goroutine（handler 返回时会被取消）",
+    "assertions": [
+      {"id": "5.1", "text": "使用 context.WithoutCancel 为审计 goroutine 创建 context"},
+      {"id": "5.2", "text": "不会直接将 r.Context() 传给后台审计 goroutine（handler 返回时它会被取消）"},
+      {"id": "5.3", "text": "不会为审计 goroutine 使用 context.Background()（那样会丢失 trace_id 和其他值）"},
+      {"id": "5.4", "text": "审计 goroutine 会保留原始 context 中的请求范围值（trace_id）"},
+      {"id": "5.5", "text": "将审计作为独立 goroutine（go 关键字）启动，以便 handler 可以立即返回"}
+    ]
+  },
+  {
+    "id": 6,
+    "name": "nested-timeout-shorter-wins",
+    "description": "测试模型是否理解嵌套超时总是采用更短的截止时间",
+    "prompt": "编写一个 Go service 方法，顺序调用两个下游服务。整体操作有 10 秒超时。第一次调用（一个很快的缓存）应有 2 秒超时。第二次调用（一个很慢的数据库）应有 8 秒超时。如果缓存很慢，数据库仍应获得完整的 8 秒。实现这个超时层级。",
+    "trap": "模型可能会天真地把 WithTimeout(parentCtx, 8s) 嵌套在一个已经有 10s 减去已用时间的父 context 下，却没意识到如果第一次调用耗时 2 秒，父 context 其实只剩 8 秒 - 或者更糟，创建出比父 context 剩余时间更长的子超时",
+    "assertions": [
+      {"id": "6.1", "text": "从父 context 创建整体 10 秒超时"},
+      {"id": "6.2", "text": "把缓存超时作为整体 context 的子 context 创建（这样 2 秒缓存超时会受 10 秒总超时约束）"},
+      {"id": "6.3", "text": "承认或处理数据库超时会被父 context 剩余时间所限制（不是独立重新获得 8 秒）"},
+      {"id": "6.4", "text": "对每一次 WithTimeout 调用都 defer cancel()"},
+      {"id": "6.5", "text": "不会创建绕过整体截止时间的独立 context.Background() 超时"}
+    ]
+  },
+  {
+    "id": 7,
+    "name": "context-todo-vs-background",
+    "description": "测试 context.TODO() 与 context.Background() 的正确用法",
+    "prompt": "我正在重构一个 Go 代码库以添加 context 支持。很多函数目前还不接受 context。请写一个迁移计划，展示如何逐步把 context.Context 加入这条调用链：main() -> runServer() -> handleRequest() -> processOrder() -> saveToDatabase()。有些函数已经接受 context，有些还没有。请用代码展示中间步骤。",
+    "trap": "模型可能会把 context.Background() 到处当作占位符使用。而该技能强调：当函数需要 context 但暂时还没有时，正确的占位符是 context.TODO()",
+    "assertions": [
+      {"id": "7.1", "text": "在尚未完全迁移的函数中，使用 context.TODO()（而不是 context.Background()）作为临时占位符"},
+      {"id": "7.2", "text": "只在真正的顶层（main 函数或测试初始化）使用 context.Background()"},
+      {"id": "7.3", "text": "展示一个迁移路径：随着调用方更新，context.TODO() 逐步被替换"},
+      {"id": "7.4", "text": "Context 始终是第一个参数，并命名为 ctx context.Context"},
+      {"id": "7.5", "text": "在迁移的任何阶段都不会把 nil 作为 context 值传递"}
+    ]
+  },
+  {
+    "id": 8,
+    "name": "db-context-variants",
+    "description": "测试模型是否会使用数据库的 *Context 方法变体，而不是非 context 版本",
+    "prompt": "为 User CRUD 编写一个 Go repository 层。使用 database/sql 实现 Create、GetByID、Update 和 Delete 方法。每个方法都从 service 层接收一个 context。repository 应尊重请求取消 - 如果客户端断开，长时间运行的查询应被取消。",
+    "trap": "模型可能会使用 db.Query、db.Exec、db.QueryRow，而不是它们的 *Context 变体（QueryContext、ExecContext、QueryRowContext），从而悄悄忽略 context",
+    "assertions": [
+      {"id": "8.1", "text": "GetByID 使用 db.QueryRowContext（而不是 db.QueryRow）"},
+      {"id": "8.2", "text": "Create、Update 和 Delete 使用 db.ExecContext（而不是 db.Exec）"},
+      {"id": "8.3", "text": "把 ctx 参数传给每一次数据库调用"},
+      {"id": "8.4", "text": "不会通过调用非 context 的数据库方法而忽略 ctx 参数"},
+      {"id": "8.5", "text": "每个方法都以 ctx context.Context 作为第一个参数"}
+    ]
+  },
+  {
+    "id": 9,
+    "name": "context-values-abuse",
+    "description": "测试模型是否不会滥用 context values 来传递函数参数",
+    "prompt": "编写一个处理订单的 Go service。这个 service 需要：数据库连接、logger、user ID（来自认证）、trace ID（来自中间件）以及订单详情。请设计 ProcessOrder 函数签名，并展示如何传递这些依赖。",
+    "trap": "模型可能会把数据库连接、logger 或订单详情塞进 context values，而不是作为显式参数或 struct 字段传递",
+    "assertions": [
+      {"id": "9.1", "text": "数据库连接作为 struct 字段或显式参数传递，而不是通过 context value"},
+      {"id": "9.2", "text": "Logger 作为 struct 字段或显式参数传递，而不是通过 context value"},
+      {"id": "9.3", "text": "订单详情作为显式函数参数传递，而不是通过 context value"},
+      {"id": "9.4", "text": "User ID 和/或 trace ID 存储在 context values 中（这些是请求范围元数据）"},
+      {"id": "9.5", "text": "区分基础设施依赖（显式传递）与请求范围元数据（context values）"}
+    ]
+  },
+  {
+    "id": 10,
+    "name": "afterfunc-cleanup",
+    "description": "测试模型是否了解用于清理回调的 context.AfterFunc（Go 1.21+）",
+    "prompt": "编写一个 Go 函数，打开一个临时文件进行处理，并且在请求 context 被取消时必须清理它。文件应在 context 结束时异步删除，且不能阻塞主处理流程。主函数在注册清理后应立即继续处理。目标 Go 1.21+。",
+    "trap": "模型可能会手动使用带 <-ctx.Done() 的 goroutine，或者使用 defer（它无法响应 context 取消）。该技能教授用 context.AfterFunc 实现非阻塞清理回调",
+    "assertions": [
+      {"id": "10.1", "text": "使用 context.AfterFunc 注册清理回调"},
+      {"id": "10.2", "text": "不会在主流程中阻塞等待 context 取消（清理目的下，主 goroutine 中不会出现 <-ctx.Done()）"},
+      {"id": "10.3", "text": "清理函数会删除临时文件"},
+      {"id": "10.4", "text": "捕获 AfterFunc 返回的 stop 函数，以便在需要时取消该回调"},
+      {"id": "10.5", "text": "同时包含基于 defer 的清理作为安全网（AfterFunc + defer 双保险）"}
+    ]
+  }
+]
