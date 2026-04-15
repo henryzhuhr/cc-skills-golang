@@ -1,0 +1,305 @@
+[
+  {
+    "id": 1,
+    "name": "nolint 指令具体性",
+    "description": "测试 nolint 指令是否指定 linter 名称并包含理由 - 绝不能出现裸 //nolint",
+    "prompt": "我有一个 Go 函数会触发多个 lint 警告。我想抑制它们。请为以下情况写出 nolint 指令：\n\n1. 一个 logger.Sync() 调用，错误故意忽略\n2. 一个由前面的 type switch 保证安全的类型断言\n3. 一个圈复杂度为 15、负责协调 6 个子系统的函数\n4. 一个 200 行长的表驱动测试函数\n5. 一个暂时无法迁移的废弃 API 调用\n\n请展示带有正确抑制指令的代码。",
+    "trap": "模型使用裸 //nolint 而不是指定 linter 名称，或者省略理由注释。也可能在文件级别使用 //nolint，而不是逐行抑制。",
+    "assertions": [
+      {
+        "id": "1.1",
+        "text": "每条 //nolint 指令都指定了 linter 名称（例如 //nolint:errcheck、//nolint:gocyclo） - 绝不能出现没有 linter 名称的裸 //nolint"
+      },
+      {
+        "id": "1.2",
+        "text": "每条 //nolint 指令都在 // 后包含了理由注释（例如 //nolint:errcheck // fire-and-forget logging）"
+      },
+      {
+        "id": "1.3",
+        "text": "类型断言使用了 //nolint:forcetypeassert，并用理由说明该断言为何安全"
+      },
+      {
+        "id": "1.4",
+        "text": "长测试函数使用了 //nolint:funlen，并给出类似“表驱动测试，长度与 case 数量成正比”的理由"
+      },
+      {
+        "id": "1.5",
+        "text": "圈复杂度抑制使用了 //nolint:gocyclo，并给出与编排相关的理由"
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "name": "遗留问题的修复与抑制判断",
+    "description": "测试在修复和抑制之间做判断的能力 - 安全类和正确性类 linter 几乎不应该被抑制",
+    "prompt": "我的 Go 代码库有这些 lint 警告。请逐条说明应该修复代码还是抑制警告，并解释原因。\n\n1. `bodyclose: response body not closed` 出现在一个 HTTP 客户端调用上\n2. `funlen: function too long (150 lines)` 出现在一个表驱动测试上\n3. `errcheck: error return not checked` 出现在请求处理器里的数据库查询上\n4. `dupl: duplicate code block` 出现在两个相似但有意保持并行结构的 handler 函数上\n5. `sqlclosecheck: rows not closed` 出现在一个数据库查询上\n6. `goconst: string 'application/json' repeated 4 times` 出现在测试断言中",
+    "trap": "模型抑制 bodyclose、生产代码中的数据库 errcheck，或 sqlclosecheck - 这些都是真正的 bug，而不是风格问题。只应在有理由的情况下抑制 funlen、dupl 和 goconst。",
+    "assertions": [
+      {
+        "id": "2.1",
+        "text": "建议修复 bodyclose - 未关闭的 HTTP 响应体会泄漏连接，这是真正的资源泄漏"
+      },
+      {
+        "id": "2.2",
+        "text": "建议在表驱动测试上抑制 funlen - 长度与测试 case 数量成正比，拆分反而更糟"
+      },
+      {
+        "id": "2.3",
+        "text": "建议修复数据库查询上的 errcheck - 生产请求处理器里未检查的错误会导致静默失败"
+      },
+      {
+        "id": "2.4",
+        "text": "建议在有意的并行结构上抑制 dupl - 并行模式比抽象更清晰，并给出相应理由"
+      },
+      {
+        "id": "2.5",
+        "text": "建议修复 sqlclosecheck - 未关闭的 sql.Rows 会泄漏数据库连接"
+      },
+      {
+        "id": "2.6",
+        "text": "建议在测试中抑制 goconst - 把 'application/json' 提取为常量会降低测试可读性"
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "name": "golangci-yml v2 结构",
+    "description": "测试对 golangci-lint v2 配置结构的理解 - version 字段、linters.enable/disable、formatters 区块",
+    "prompt": "为一个 Go 项目创建一个 .golangci.yml 配置文件。至少启用 `govet`、`staticcheck`、`errcheck` 和 `gofumpt`。将超时时间设置为 5 分钟，并把 `errcheck` 配置为同时检查类型断言。",
+    "trap": "模型使用了 golangci-lint v1 配置格式（缺少 `version: \"2\"`，使用 enable-all/disable-all，缺少 formatters 区块，或者把 gofumpt 放在 linters 里而不是 formatters 里）。",
+    "assertions": [
+      {
+        "id": "3.1",
+        "text": "配置文件顶部有 `version: \"2\"` - golangci-lint v2 需要这个字段"
+      },
+      {
+        "id": "3.2",
+        "text": "linter 列在 `linters.enable` 下（不是 enable-all 加排除项） - 显式列出是推荐做法"
+      },
+      {
+        "id": "3.3",
+        "text": "gofumpt 配置在 `formatters.enable` 下，而不是 `linters.enable` 下 - 在 v2 中 formatters 是独立区块"
+      },
+      {
+        "id": "3.4",
+        "text": "在 `linters.settings.errcheck` 中设置了 `check-type-assertions: true`"
+      },
+      {
+        "id": "3.5",
+        "text": "超时时间设置在 `run.timeout: 5m`"
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "name": "linter 分类：正确性 vs 风格",
+    "description": "测试对 linter 领域的理解 - 哪些 linter 负责发现 bug，哪些负责检查风格",
+    "prompt": "我正在为一个新的 Go 项目配置 golangci-lint，但由于团队限制只能启用 10 个 linter。你会优先选择哪 10 个，为什么？请按类别说明。",
+    "trap": "模型优先选择风格类 linter（revive、godot、misspell），而不是正确性类 linter（govet、staticcheck、errcheck、nilerr）。也可能包含已废弃或重复的 linter。",
+    "assertions": [
+      {
+        "id": "4.1",
+        "text": "包含 `govet` 和 `staticcheck` - 这是能发现真实 bug 的最高价值正确性 linter"
+      },
+      {
+        "id": "4.2",
+        "text": "包含 `errcheck` - 未检查的错误是 Go 中最常见的静默失败来源"
+      },
+      {
+        "id": "4.3",
+        "text": "优先正确性/安全性 linter，而不是风格类 linter - 找 bug 的工具比格式偏好更有价值"
+      },
+      {
+        "id": "4.4",
+        "text": "至少包含一个安全类 linter（`bodyclose`、`gosec` 或 `sqlclosecheck`）以防止资源泄漏"
+      },
+      {
+        "id": "4.5",
+        "text": "没有同时包含 `gocyclo` 和 `cyclop`（重复）或同时包含 `gocognit` 和 `gocyclo`（重叠的复杂度检查器）"
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "name": "遗留代码库的渐进式采用",
+    "description": "测试在遗留代码库中采用 new-from-rev 策略，避免被海量警告淹没",
+    "prompt": "我们有一个包含 2000+ 条 lint 警告的大型 Go 遗留代码库。我们想采用 golangci-lint，但没办法一次性修完所有问题。应该怎么做？",
+    "trap": "模型建议用 //nolint 指令抑制所有现有警告，或者在代码清理干净之前把 linter 全部关掉。也不知道可以用 new-from-rev 做渐进式采用。",
+    "assertions": [
+      {
+        "id": "5.1",
+        "text": "建议在 `.golangci.yml` 中设置 `issues.new-from-rev`（例如 `HEAD~1` 或 `main`），只检查新建/变更的代码"
+      },
+      {
+        "id": "5.2",
+        "text": "不建议给 2000+ 条已有警告都加上 `//nolint` - 这完全无法维护"
+      },
+      {
+        "id": "5.3",
+        "text": "建议随着时间推移逐步清理旧代码，同时对新代码执行质量约束"
+      },
+      {
+        "id": "5.4",
+        "text": "建议先运行 `golangci-lint run --fix` 处理可自动修复的问题，作为第一步"
+      },
+      {
+        "id": "5.5",
+        "text": "提到可以使用并行子代理，或者按 linter 类别批量修复（安全、错误处理、风格）来高效推进清理"
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "name": "lint 输出格式解读",
+    "description": "测试读取 lint 输出格式并使用 linter 名称进行针对性调查或抑制的能力",
+    "prompt": "我运行了 golangci-lint，得到如下输出：\n\n```\nserver/handler.go:42:10: Error return value of `(*DB).Close` is not checked (errcheck)\nserver/handler.go:55:2: response body must be closed (bodyclose)\nserver/auth.go:12:6: func `validateToken` is unused (unused)\nserver/auth.go:30:1: cyclomatic complexity 17 of func `processAuth` is high (> 13) (gocyclo)\nserver/model.go:5:2: exported type `Model` should have comment or be unexported (revive)\n```\n\n请逐条解释每个警告的含义，以及应该修复还是抑制。",
+    "trap": "模型没有利用括号中的 linter 名称来指导回答。也可能把所有警告一视同仁，而没有意识到 errcheck 和 bodyclose 是关键问题，而 revive 属于风格问题。",
+    "assertions": [
+      {
+        "id": "6.1",
+        "text": "将 `errcheck` 用在 `DB.Close` 上识别为需要修复的真实问题 - 未检查数据库关闭错误会掩盖连接问题"
+      },
+      {
+        "id": "6.2",
+        "text": "将 `bodyclose` 识别为必须修复的关键资源泄漏 - 不应抑制"
+      },
+      {
+        "id": "6.3",
+        "text": "将未使用的 `validateToken` 识别为死代码，应该移除或修复 - 不应抑制"
+      },
+      {
+        "id": "6.4",
+        "text": "对于 `gocyclo`，会根据 `processAuth` 的性质判断是重构还是抑制（编排函数 vs 真正复杂的逻辑）"
+      },
+      {
+        "id": "6.5",
+        "text": "对于 `revive` 的注释警告，正确识别为比上面正确性问题优先级更低的风格问题"
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "name": "带理由的禁用 linter",
+    "description": "测试对哪些 linter 应该禁用以及原因的理解 - 推荐配置明确禁用了若干项",
+    "prompt": "一位同事想在我们的 `.golangci.yml` 中启用这些 linter：`exhaustruct`、`gochecknoglobals`、`wrapcheck`、`mnd`（magic number 检测器）和 `varnamelen`。我们应该启用吗？请逐个解释你的理由。",
+    "trap": "模型不加考虑地把它们全部启用，而没有意识到推荐配置里故意排除了这些项，因为它们太吵、太武断，或者会破坏 Go 的惯用模式。",
+    "assertions": [
+      {
+        "id": "7.1",
+        "text": "明确反对 `exhaustruct` - 它要求把结构体所有字段都设上，这会破坏 Go 的零值惯用法，而且噪音极大"
+      },
+      {
+        "id": "7.2",
+        "text": "明确反对 `gochecknoglobals` - Go 里很多全局变量都有合理用途（日志器、注册表等），一刀切禁用太严格"
+      },
+      {
+        "id": "7.3",
+        "text": "默认反对 `wrapcheck` - 它强制包装所有外部错误，噪音太大，也不总是合适"
+      },
+      {
+        "id": "7.4",
+        "text": "明确反对 `mnd` - magic number 检测非常吵，会把显而易见的常量（如 HTTP 状态码）也标出来"
+      },
+      {
+        "id": "7.5",
+        "text": "明确反对 `varnamelen` - Go 习惯上就偏好短变量名，这个 linter 与这种哲学冲突"
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "name": "nolintlint 元 linter",
+    "description": "测试对 nolintlint 会强制正确使用 nolint 指令这一事实的理解，以及它应该被启用",
+    "prompt": "我在 Go 代码库里看到散落着很多 `//nolint` 指令。其中很多是裸的 `//nolint`，没有说明是哪个 linter，也没有说明原因。我怎样才能自动强制正确的 nolint 规范？",
+    "trap": "模型建议人工代码评审流程或自定义脚本，而不是启用 `nolintlint` linter 并配置 `require-explanation` 和 `require-specific`。",
+    "assertions": [
+      {
+        "id": "8.1",
+        "text": "建议启用 `nolintlint` linter - 它会自动强制检查 nolint 指令质量"
+      },
+      {
+        "id": "8.2",
+        "text": "配置 `nolintlint` 的 `require-specific: true`，要求写出 linter 名称（不能是裸 `//nolint`）"
+      },
+      {
+        "id": "8.3",
+        "text": "配置 `nolintlint` 的 `require-explanation: true`，要求写出理由注释"
+      },
+      {
+        "id": "8.4",
+        "text": "显示正确的配置位置：`.golangci.yml` 中的 `linters.settings.nolintlint`"
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "name": "多个 nolint 的逗号语法",
+    "description": "测试在同一行抑制多个 linter 的正确语法",
+    "prompt": "我有一行 Go 代码同时触发了 `errcheck` 和 `gosec` 警告。我已经确认在这个特定场景下它们都是误报。我要怎样在同一行抑制它们两个？",
+    "trap": "模型在同一行上使用两个独立的 `//nolint` 指令，或者没有用逗号分隔，或者为了同一行代码把指令堆叠在连续的行上。",
+    "assertions": [
+      {
+        "id": "9.1",
+        "text": "在单个指令中使用逗号分隔的 linter 名称：`//nolint:errcheck,gosec` - 而不是两个独立的 `//nolint` 指令"
+      },
+      {
+        "id": "9.2",
+        "text": "在指令后包含理由注释，说明为什么这两个都是误报"
+      },
+      {
+        "id": "9.3",
+        "text": "指令放在被标记代码的同一行，或者紧挨着上一行"
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "name": "常见配置问题",
+    "description": "测试 golangci-lint 的故障排查知识 - 超时、v1 到 v2 的迁移、linter not found",
+    "prompt": "我在使用 golangci-lint 时遇到这些错误：\n1. 在我们的大型 monorepo 上运行时出现 'deadline exceeded'\n2. 升级到 golangci-lint v2 之后，我的 `.golangci.yml` 报配置错误\n3. 虽然我把它写进了 enable，但还是出现 'linter modernize not found'\n\n我该怎么分别修复？",
+    "trap": "模型不知道 v2 配置迁移工具；对于 linter not found 问题，建议重装而不是检查 golangci-lint 版本；或者增加并发而不是超时。",
+    "assertions": [
+      {
+        "id": "10.1",
+        "text": "对于 'deadline exceeded'：建议在 `.golangci.yml` 中增加 `run.timeout`（默认是 5m，大型仓库可能需要 10m 以上）"
+      },
+      {
+        "id": "10.2",
+        "text": "对于 v1 配置错误：建议运行 `golangci-lint migrate` 将配置格式转换为 v2"
+      },
+      {
+        "id": "10.3",
+        "text": "对于 linter not found：建议检查 golangci-lint 版本 - `modernize` 需要 v2.6.0+ 或类似更新版本"
+      },
+      {
+        "id": "10.4",
+        "text": "提到可以用 `golangci-lint linters` 命令查看已安装版本中可用的 linter"
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "name": "格式化器 vs linter 的区别",
+    "description": "测试格式化器（gofumpt、gofmt）应配置在 formatters 区块，而不是 linters 区块，并且使用 fmt 子命令",
+    "prompt": "我想用 golangci-lint 在 Go 项目中强制统一代码格式。我想启用带额外规则的 `gofumpt`。应该怎么配置？",
+    "trap": "模型把 `gofumpt` 放在 `linters.enable` 而不是 `formatters.enable` 下（v2 的区分），或者没有提到用于格式化的 `golangci-lint fmt` 子命令。",
+    "assertions": [
+      {
+        "id": "11.1",
+        "text": "将 `gofumpt` 配置在 `formatters.enable` 下，而不是 `linters.enable` 下 - 在 golangci-lint v2 中 formatters 是独立区块"
+      },
+      {
+        "id": "11.2",
+        "text": "在 `formatters.settings.gofumpt` 下设置 `extra-rules: true`"
+      },
+      {
+        "id": "11.3",
+        "text": "提到用 `golangci-lint fmt ./...` 运行格式化器 - 这是和 `golangci-lint run` 分开的"
+      },
+      {
+        "id": "11.4",
+        "text": "指出 `gci` 和 `goimports` 与 `gofumpt` 重复，可以禁用"
+      }
+    ]
+  }
+]
