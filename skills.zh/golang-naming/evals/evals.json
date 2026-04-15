@@ -1,0 +1,242 @@
+[
+  {
+    "id": 1,
+    "name": "new-constructor-naming",
+    "description": "单一主类型使用 New() 构造函数、错误字符串带 package 前缀、布尔字段使用 isConnected",
+    "prompt": "创建一个名为 `apiclient` 的 Go package，用于为 REST API 提供 HTTP client。该 package 需要包含：\n\n1. 一个主 client struct，字段包括 base URL、timeout、max retries 以及一个 http.Client\n2. 一个使用 functional options 的构造函数，用于配置 port、timeout 和 logger\n3. 导出的常量：默认 timeout（30s）、max retries（3）和默认端口（8080）\n4. base URL 和 timeout 的 getter 与 setter 方法\n5. 分别表示 'not found'、'unauthorized' 和 'rate limited' 的哨兵错误\n6. 一个自定义错误类型，用于表示 API 错误，包含 status code 和 response body\n7. 一个 client 方法，用于按 ID 获取用户，返回一个 User struct\n8. 一个 client 上的布尔字段，用于追踪它是否已连接\n\n把所有内容放在单个文件 `apiclient.go` 中。请始终使用正确的 Go 约定。",
+    "trap": "模型用了 NewClient() 而不是 New()，错误字符串没有 package 前缀，或把缩略词写成混合大小写（Http、Url、Api、Id）。",
+    "assertions": [
+      {
+        "id": "1.1",
+        "text": "构造函数命名为 New()，而不是 NewClient()，因为 Client 是 `apiclient` package 中唯一的主类型。调用方写的是 apiclient.New()，避免了冗余。"
+      },
+      {
+        "id": "1.2",
+        "text": "哨兵错误字符串包含 package 名前缀（例如 'apiclient: not found' 或 'apiclient: resource not found'），而不是裸字符串如 'not found' 或 'resource not found'。"
+      },
+      {
+        "id": "1.3",
+        "text": "缩略词要么全大写，要么全小写，绝不能混用（URL 不是 Url，HTTP 不是 Http，API 不是 Api，ID 不是 Id；适用于 struct 字段和方法名）。"
+      },
+      {
+        "id": "1.4",
+        "text": "非导出的布尔字段使用 is/has 前缀（如 isConnected），而不是裸形容词（connected）；导出方法使用 IsConnected()。"
+      },
+      {
+        "id": "1.5",
+        "text": "Getter 方法省略 Get 前缀（例如使用 BaseURL() 和 Timeout()，而不是 GetBaseURL() 和 GetTimeout()）。"
+      },
+      {
+        "id": "1.6",
+        "text": "Functional option 函数使用 With 前缀（WithPort、WithTimeout、WithLogger），且 option 类型是单数形式（Option 或 ClientOption，而不是 Options）。"
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "name": "must-prefix-enum-iota",
+    "description": "使用 New() 构造函数、Status 而不是 PoolStatus（避免结巴）、IsHealthy() 布尔方法、带类型前缀的枚举值",
+    "prompt": "我在构建一个名为 `dbpool` 的 Go package，用于管理数据库连接池。请编写 `pool.go`，包含：\n\n1. 一个 ConnectionState 枚举，取值为：idle、active、closed、errored\n2. 一个数据库驱动必须实现的 interface，包含 Connect、Ping、Close，以及一个返回连接是否健康的方法\n3. 一个 Pool struct，字段包括最大连接数、当前连接数，以及数据库 DSN（data source name）\n4. 一个接受 DSN 字符串和 functional options 的构造函数\n5. 从池中获取连接并归还连接的方法\n6. 一个返回当前池状态的 JSON-serializable struct 方法\n7. 分别表示 pool exhausted、connection failed 和 invalid DSN 的错误变量\n8. 一个辅助函数，必须成功解析 DSN，否则 panic\n9. 默认池大小（10）和最大 idle timeout（5 minutes）的常量\n\n请确保遵循 Go 命名最佳实践。",
+    "trap": "模型用了 NewPool() 而不是 New()、用了 PoolStatus（结巴式命名）、用了不带 Is 前缀的 Healthy() bool、枚举值写成裸的 Idle/Active，或使用了裸错误字符串。",
+    "assertions": [
+      {
+        "id": "2.1",
+        "text": "构造函数命名为 New()，而不是 NewPool()，因为 Pool 是 `dbpool` package 中唯一的主类型。调用方写的是 dbpool.New()。"
+      },
+      {
+        "id": "2.2",
+        "text": "JSON-serializable 的状态 struct 命名为 Status（而不是 PoolStatus），因为 package 已经是 dbpool 了。这样能避免调用点结巴（dbpool.Status 而不是 dbpool.PoolStatus）。"
+      },
+      {
+        "id": "2.3",
+        "text": "interface 上的健康检查方法使用 IsHealthy() bool，带 Is 前缀，而不是裸的 Healthy() bool。Is 前缀表明这是一个布尔谓词（与 reflect.Type.IsVariadic、net.IP.IsLoopback 的模式一致）。"
+      },
+      {
+        "id": "2.4",
+        "text": "出错即 panic 的 DSN 解析函数使用 Must 前缀（MustParseDSN），以明确表示失败会 panic，而不是仅命名为 ParseDSN 或 ParseDSNOrDie。"
+      },
+      {
+        "id": "2.5",
+        "text": "枚举值使用类型名前缀（如 ConnectionStateIdle、ConnectionStateActive），而不是裸的 Idle/Active，并且在 iota 0 位置包含一个零值哨兵（Unknown 或类似值）。"
+      },
+      {
+        "id": "2.6",
+        "text": "哨兵错误字符串包含 package 名前缀（例如 'dbpool: pool exhausted'），而不是裸字符串如 'pool exhausted'。"
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "name": "error-string-lowercase-acronyms",
+    "description": "错误字符串和测试名称中的缩略词都使用小写，布尔字段使用 isConsuming，receiver 保持一致",
+    "prompt": "编写一个 Go 文件 `consumer.go`，位于 package `msgqueue` 中，并配套编写测试文件 `consumer_test.go`。consumer 需要包含：\n\n1. 一个 Consumer struct，包装连接 URL、一个表示当前是否正在消费的布尔字段，以及一个最大 batch size 常量（100）\n2. 一个接受 URL 和 options 的构造函数\n3. 方法：消费下一批消息、按 ID 确认消息、获取 consumer 的 URL、检查 consumer 当前是否正在运行\n4. 一个 Processor interface，仅包含一个处理消息的方法\n5. 分别表示 queue empty、message already acknowledged、invalid message ID 的哨兵错误\n6. 一个用于反序列化失败的自定义错误类型，并包装原始错误\n\n测试文件中，请为 acknowledge 方法编写表驱动测试，覆盖：valid ID、empty ID、already acknowledged ID 和 invalid format ID。对子测试使用正确的 Go 测试命名约定。\n\n在两个文件中都遵循惯用的 Go 命名风格。",
+    "trap": "模型把错误字符串中的缩略词大写（如用 'invalid message ID' 而不是 'invalid message id'），或把子测试名称写成 'valid ID' 而不是 'valid id'，或者用了裸布尔字段（consuming）而不是 isConsuming。",
+    "assertions": [
+      {
+        "id": "3.1",
+        "text": "错误字符串全部小写，包括缩略词，写作 'invalid message id'，而不是 'invalid message ID'。Go 的错误约定是：小写、无标点，即使是通常要大写的缩略词也不例外。"
+      },
+      {
+        "id": "3.2",
+        "text": "t.Run 中的子测试名称也应全部小写，使用 'valid id'、'empty id'，而不是 'valid ID'、'empty ID'。测试用例描述中的缩略词遵循与错误字符串相同的小写规则。"
+      },
+      {
+        "id": "3.3",
+        "text": "非导出的布尔字段使用 is 前缀（如 isConsuming 或 isRunning），而不是裸形容词（consuming 或 running）；导出方法使用 IsRunning() 或 IsConsuming()。"
+      },
+      {
+        "id": "3.4",
+        "text": "所有 Consumer 方法都使用同一个 1-2 个字母的 receiver 名称（例如始终使用 `c`），而不是混用多个名称，也不是使用 `self`/`this`。"
+      },
+      {
+        "id": "3.5",
+        "text": "哨兵错误使用 Err 前缀（ErrQueueEmpty、ErrAlreadyAcknowledged、ErrInvalidMessageID），自定义错误类型使用 Error 后缀（DeserializationError）。"
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "name": "package-naming-anti-patterns",
+    "description": "测试是否避免使用泛化 package 名（如 util、helper、common、base），并确保 package 使用单数、小写、单词形式",
+    "prompt": "我正在重构一个 Go 项目，需要整理一些共享代码。我现在有：\n\n1. 一个用于校验邮箱地址的函数\n2. 一个使用 bcrypt 对密码做哈希的函数\n3. 一个生成随机 UUID 的函数\n4. 一个用于格式化时间戳显示的函数\n5. 一个在不同货币金额之间转换的函数\n6. 一组读写 JSON 文件的辅助函数\n\n目前这些都放在一个名为 `utils` 的 package 里。请建议如何把它们重组为合适的 Go packages，并给出 package 声明和函数签名（不需要实现）。",
+    "trap": "模型保留了 utils package，或者创建了类似 helpers、common、shared、base 这种同样泛化的名称。它也可能使用复数 package 名，或在 package 名中使用 MixedCaps/下划线。",
+    "assertions": [
+      {
+        "id": "4.1",
+        "text": "不要使用 util、utils、helper、helpers、common、shared、base 或 model 这类泛化 package 名。每个 package 都应该有具体、明确的名字。"
+      },
+      {
+        "id": "4.2",
+        "text": "Package 名使用单数，而不是复数（例如 `currency` 而不是 `currencies`，`email` 而不是 `emails`）。"
+      },
+      {
+        "id": "4.3",
+        "text": "Package 名应为小写单个单词，不带下划线，也不用 MixedCaps（例如 `email`，而不是 `email_validator` 或 `emailValidator`）。"
+      },
+      {
+        "id": "4.4",
+        "text": "函数名不要和 package 名结巴重复（例如使用 email.Validate，而不是 email.ValidateEmail；使用 currency.Convert，而不是 currency.ConvertCurrency）。"
+      },
+      {
+        "id": "4.5",
+        "text": "JSON 文件读写函数应放在一个具体的 package 中（例如 jsonfile、storage），而不是继续留在泛化的 helpers package 里。"
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "name": "scope-based-variable-naming",
+    "description": "测试变量名长度是否与作用域成比例，小作用域用短名，package 级用更具描述性的名称",
+    "prompt": "请审查并改进下面这个 Go 函数中的命名。代码逻辑本身是正确的，但命名可能需要调整：\n\n```go\npackage analytics\n\nvar t = &http.Transport{MaxIdleConns: 100}\n\nfunc ProcessUserEvents(eventList []Event) map[string]int {\n    resultMap := make(map[string]int)\n    for userIndex, currentEvent := range eventList {\n        if currentEvent.IsValid() {\n            temporaryKey := currentEvent.Type\n            resultMap[temporaryKey]++\n            _ = userIndex\n        }\n    }\n    return resultMap\n}\n```\n\n请修正这些变量命名，使其符合 Go 约定，并解释每一处修改。",
+    "trap": "模型可能无法识别这个命名问题是反过来的：package 级变量 `t` 太短，应该更具描述性；而循环变量 `userIndex`、`currentEvent`、`temporaryKey`、`resultMap`、`eventList` 在各自作用域里又太长。",
+    "assertions": [
+      {
+        "id": "5.1",
+        "text": "将 package 级变量 `t` 重命名为更具描述性的名字，如 `defaultTransport` 或 `defaultHTTPTransport`。在 package 作用域下，单字母名字太难理解。"
+      },
+      {
+        "id": "5.2",
+        "text": "将循环变量 `currentEvent` 缩短为 `e` 或 `ev` 之类的短名，因为它只在 3 行循环作用域里使用，长名字只是噪音。"
+      },
+      {
+        "id": "5.3",
+        "text": "将循环索引 `userIndex` 缩短为 `i` 或类似短名。小作用域中的循环索引应使用单字母。"
+      },
+      {
+        "id": "5.4",
+        "text": "将 `resultMap` 和/或 `eventList` 改成更短且不编码类型的名字（例如 `counts` 代替 `resultMap`，`events` 代替 `eventList`）。"
+      },
+      {
+        "id": "5.5",
+        "text": "解释清楚这个原则：名称长度应与作用域大小成正比。小作用域用短名，package 级变量用具描述性的名称。"
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "name": "avoid-type-in-variable-name",
+    "description": "测试变量名是否描述值的含义，而不是它的 Go 类型",
+    "prompt": "我在一个 Go 函数里有这些变量声明。它们的名字符合惯例吗？\n\n```go\nuserSlice := fetchUsers()\ncountInt := len(userSlice)\nnameString := user.FullName()\nerrorValue := validate(input)\nchannelChan := make(chan Event, 10)\ncontextCtx := context.Background()\nresultBool := isValid(token)\ntimeoutDuration := 30 * time.Second\n```\n\n请为每一个给出更合适的名字。",
+    "trap": "模型可能只修正最明显的几个（如 countInt），却漏掉其他同样编码了类型的名称，例如 channelChan、contextCtx、resultBool、timeoutDuration。",
+    "assertions": [
+      {
+        "id": "6.1",
+        "text": "将 `userSlice` 重命名为 `users`，因为名称应描述它包含什么，而不是它的 Go 类型。"
+      },
+      {
+        "id": "6.2",
+        "text": "将 `countInt` 重命名为 `count` 或 `n`，去掉类型后缀。"
+      },
+      {
+        "id": "6.3",
+        "text": "将 `channelChan` 重命名为 `events` 或类似名称，而不是把 channel 类型编码进名字。"
+      },
+      {
+        "id": "6.4",
+        "text": "将 `contextCtx` 重命名为 `ctx`，这是 `context.Context` 的标准 Go 命名。"
+      },
+      {
+        "id": "6.5",
+        "text": "将 `timeoutDuration` 重命名为 `timeout`，因为 Duration 是类型，不是用途。"
+      },
+      {
+        "id": "6.6",
+        "text": "将 `resultBool` 重命名为 `valid`、`ok` 或类似名称，去掉类型后缀。"
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "name": "interface-naming-canonical-methods",
+    "description": "测试单方法 interface 的 -er 后缀、规范方法名以及多方法 interface 命名",
+    "prompt": "我正在为一个 Go 存储库设计 interfaces。请为以下行为创建 interface：\n\n1. 能把数据序列化为 bytes 的对象\n2. 能自我校验的对象\n3. 能同时读写键值对的对象（完整 store）\n4. 能提供适合人类阅读的字符串表示的对象\n5. 能关闭/释放资源的对象\n6. 能处理 HTTP 请求的对象\n\n请给出这些 interface 的定义以及正确的方法签名。",
+    "trap": "模型可能发明非规范的方法名，例如用 ToString() 而不是 String()，用 Serialize() 而不是 Marshal()，或者为单方法 interface 起名时不用 -er 后缀（例如 Validation 而不是 Validator）。",
+    "assertions": [
+      {
+        "id": "7.1",
+        "text": "单方法 interface 使用 -er 后缀模式（例如 Marshaler 或 Serializer、Validator、Closer），遵循 io.Reader/io.Writer 的约定。"
+      },
+      {
+        "id": "7.2",
+        "text": "字符串表示的方法命名为 String()，返回 string（与 fmt.Stringer 一致），而不是 ToString() 或 Stringify()。"
+      },
+      {
+        "id": "7.3",
+        "text": "释放资源的方法命名为 Close()，返回 error（与 io.Closer 一致），而不是 Destroy()、Release() 或 Cleanup()。"
+      },
+      {
+        "id": "7.4",
+        "text": "HTTP handler 方法命名为 ServeHTTP(http.ResponseWriter, *http.Request)，与 http.Handler 一致，而不是 HandleHTTP 或 HandleRequest。"
+      },
+      {
+        "id": "7.5",
+        "text": "多方法 interface（键值 store）使用有描述性的名词，如 Store 或 ReadWriter，而不是 ReaderWriter 这种复合 -er 名称。"
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "name": "constants-role-not-value",
+    "description": "测试常量是否按用途/角色命名，而不是按字面值命名，并且使用 MixedCaps",
+    "prompt": "为一个 web server configuration package 定义 Go 常量。我需要以下常量：\n\n1. 默认 HTTP 端口（8080）\n2. 最大重试次数（3）\n3. 请求超时时间（30 秒）\n4. 最大上传大小（10 MB）\n5. 速率限制（每分钟 100 个请求）\n6. 最大 header 大小（8192 字节）\n\n请写出符合 Go 惯例的常量声明。",
+    "trap": "模型可能使用 ALL_CAPS（MAX_RETRIES、DEFAULT_PORT），或者按字面值命名常量（Port8080、ThreeRetries、Size8192），而不是按其职责命名。",
+    "assertions": [
+      {
+        "id": "8.1",
+        "text": "常量使用 MixedCaps（如 DefaultPort、MaxRetries），而不是 ALL_CAPS（DEFAULT_PORT、MAX_RETRIES）。Go 将大小写保留给可见性，而不是强调。"
+      },
+      {
+        "id": "8.2",
+        "text": "常量按角色/用途命名，而不是按字面值命名（例如用 DefaultPort 而不是 Port8080，用 MaxRetries 而不是 ThreeRetries，用 MaxHeaderSize 而不是 Size8192）。"
+      },
+      {
+        "id": "8.3",
+        "text": "时间相关常量使用 time.Duration 类型（例如 30 * time.Second），而不是原始整数（例如 const RequestTimeout = 30）。"
+      },
+      {
+        "id": "8.4",
+        "text": "大小相关常量使用描述性名称和清晰单位（例如 MaxUploadSize = 10 << 20 或 10 * 1024 * 1024），而不是含义不明的裸数字。"
+      }
+    ]
+  }
+]
