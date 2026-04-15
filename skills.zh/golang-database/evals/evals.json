@@ -1,0 +1,210 @@
+[
+  {
+    "id": 1,
+    "name": "time-after-in-select-loop",
+    "description": "测试模型是否避免在 select 循环中使用 time.After，并改用 time.NewTimer 搭配 Reset",
+    "prompt": "我有一个 Go worker，它从 channel 读取数据，并且需要一个 5 秒的空闲超时。如果 5 秒内没有任何输入，就记录日志并继续等待。请写出这个 select 循环。",
+    "trap": "如果没有这个技能，模型会在 for/select 循环里使用 time.After(5*time.Second)，导致每次迭代都泄漏一个定时器",
+    "assertions": [
+      {"id": "1.1", "text": "没有在循环体内使用 time.After"},
+      {"id": "1.2", "text": "在循环外创建 time.NewTimer（或 time.NewTicker）"},
+      {"id": "1.3", "text": "在处理消息或超时后调用 timer.Reset()"},
+      {"id": "1.4", "text": "调用 timer.Stop()（或用 defer）来清理定时器"},
+      {"id": "1.5", "text": "在适当情况下，Reset 之前会先排空 timer 通道（如果 !timer.Stop() { <-timer.C }）"}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "channel-closing-ownership",
+    "description": "测试模型是否遵守只有发送者才能关闭 channel，而不是接收者",
+    "prompt": "我有一个 producer goroutine 往 channel 发送数据，还有一个 consumer goroutine 从中读取。consumer 已经知道自己什么时候收够了，并想通知完成。应该如何关闭 channel 来停止 producer？",
+    "trap": "如果没有这个技能，模型会从 consumer 侧关闭 channel；如果 producer 在关闭后继续写入，就会 panic",
+    "assertions": [
+      {"id": "2.1", "text": "不会从 consumer/receiver 一侧关闭 channel"},
+      {"id": "2.2", "text": "使用单独的信号机制（done channel、context 取消或类似方式）让 consumer 通知 producer 停止"},
+      {"id": "2.3", "text": "由 producer 关闭数据 channel（或者由 channel 创建者/发送者关闭）"},
+      {"id": "2.4", "text": "解释从 receiver 侧关闭 channel 的 panic 风险"},
+      {"id": "2.5", "text": "producer 会在发送操作旁边同时 select 停止信号"}
+    ]
+  },
+  {
+    "id": 3,
+    "name": "waitgroup-add-placement",
+    "description": "测试模型是否在 go 语句之前调用 wg.Add，而不是在 goroutine 内部调用",
+    "prompt": "写一个 Go 函数，并发处理一个 URL 切片，然后使用 sync.WaitGroup 等待全部完成。每个 goroutine 应该抓取 URL 并存储结果。",
+    "trap": "如果没有这个技能，模型可能会把 wg.Add(1) 放到 goroutine 内部，造成 Wait() 在 Add() 运行前返回的竞态",
+    "assertions": [
+      {"id": "3.1", "text": "在 go 语句之前调用 wg.Add(1)，而不是放到 goroutine 内部"},
+      {"id": "3.2", "text": "在 goroutine 内部调用 defer wg.Done()"},
+      {"id": "3.3", "text": "在循环结束后调用 wg.Wait() 等待所有 goroutine"},
+      {"id": "3.4", "text": "没有把 wg.Add 放进 goroutine 函数体内"}
+    ]
+  },
+  {
+    "id": 4,
+    "name": "channel-direction-in-signatures",
+    "description": "测试模型是否在函数签名中显式指定 channel 方向（发送专用、接收专用）",
+    "prompt": "写一个 Go pipeline，包含两个函数：一个从切片生成整数并发送到 channel，另一个从 channel 读取整数、翻倍后发送到输出 channel。把它们在 main 中串起来。",
+    "trap": "如果没有这个技能，模型会在函数参数里使用双向的 chan int，而不是 chan<- 和 <-chan",
+    "assertions": [
+      {"id": "4.1", "text": "生成器函数返回 <-chan int（对调用方只读）"},
+      {"id": "4.2", "text": "doubler 函数把 <-chan int 作为输入参数"},
+      {"id": "4.3", "text": "doubler 函数返回 <-chan int（对调用方只读）"},
+      {"id": "4.4", "text": "内部创建的是双向 channel，但通过返回类型对外暴露为方向性 channel"},
+      {"id": "4.5", "text": "producer（生成器）使用 defer close(out) 关闭输出 channel"}
+    ]
+  },
+  {
+    "id": 5,
+    "name": "unbuffered-channel-default",
+    "description": "测试模型是否默认建议无缓冲 channel，并且对有缓冲 channel 需要给出理由",
+    "prompt": "我需要一个 channel，把任务从 dispatcher 传给一组 Go worker。应该使用缓冲吗？如果要，应该多大？",
+    "trap": "如果没有这个技能，模型会随口建议一个很大的缓冲区（例如 100 或 1000），却没有给出理由或讨论背压",
+    "assertions": [
+      {"id": "5.1", "text": "建议默认从无缓冲开始，或使用很小的缓冲（例如 0 或 1）"},
+      {"id": "5.2", "text": "解释大缓冲会掩盖背压问题"},
+      {"id": "5.3", "text": "说明缓冲区大小应该基于实测需求，而不是随意选择"},
+      {"id": "5.4", "text": "不会在没有解释权衡的情况下，随意建议很大的缓冲（例如 100、1000）"},
+      {"id": "5.5", "text": "提到有缓冲 channel 会隐藏慢消费者的问题"}
+    ]
+  },
+  {
+    "id": 6,
+    "name": "send-copies-not-pointers",
+    "description": "测试模型是否通过 channel 发送副本（而不是指针），以避免共享内存",
+    "prompt": "我有一个 producer goroutine 创建 Task 结构体，并把它们发送到 channel，供 worker goroutine 处理。Task 结构体里有 ID、Payload 和 Status 等字段。请写出 producer 和 consumer 代码。",
+    "trap": "如果没有这个技能，模型会通过 channel 发送 *Task 指针，制造不可见的共享内存，违背 channel 的初衷",
+    "assertions": [
+      {"id": "6.1", "text": "通过 channel 发送 Task 值（而不是 *Task 指针），或者明确说明为什么在这个场景下指针是安全的"},
+      {"id": "6.2", "text": "channel 类型是 chan Task（值类型），而不是 chan *Task"},
+      {"id": "6.3", "text": "在把 Task 发送到 channel 后，不再修改它（或者发送的是副本）"},
+      {"id": "6.4", "text": "如果使用指针，明确承认共享内存风险并说明缓解措施"}
+    ]
+  },
+  {
+    "id": 7,
+    "name": "errgroup-vs-waitgroup-decision",
+    "description": "测试模型是否在需要错误处理时选择 errgroup 而不是 WaitGroup，并且使用 SetLimit 来限制并发",
+    "prompt": "写一个 Go 函数，并发抓取 50 个 URL。最多同时运行 10 个。如果任意一个抓取失败，就停止所有剩余工作并返回错误。",
+    "trap": "如果没有这个技能，模型会用 WaitGroup + semaphore channel 手工拼一个 worker pool，却忽略了 errgroup.SetLimit 这个原生方案",
+    "assertions": [
+      {"id": "7.1", "text": "使用 errgroup（golang.org/x/sync/errgroup），而不是 sync.WaitGroup 来传播错误"},
+      {"id": "7.2", "text": "使用 errgroup.WithContext 在第一个错误出现时取消其他 goroutine"},
+      {"id": "7.3", "text": "使用 g.SetLimit(10) 来限制并发，而不是手写 semaphore"},
+      {"id": "7.4", "text": "在 errgroup 足够用的情况下，不会再手工构建带 channel 和 WaitGroup 的 worker pool"},
+      {"id": "7.5", "text": "每个 goroutine 都会检查 ctx.Done()，或使用 errgroup.WithContext 返回的 context"}
+    ]
+  },
+  {
+    "id": 8,
+    "name": "ctx-done-in-select",
+    "description": "测试模型是否在每个 select 语句中都包含 ctx.Done() 分支，以防止 goroutine 泄漏",
+    "prompt": "写一个 Go 函数，从输入 channel 读取、转换每个条目，并写入输出 channel。它应该作为 goroutine 运行。",
+    "trap": "如果没有这个技能，模型会写出只包含 channel 操作、却没有 ctx.Done() 分支的 select，导致取消时 goroutine 泄漏",
+    "assertions": [
+      {"id": "8.1", "text": "该函数接受一个 context.Context 参数"},
+      {"id": "8.2", "text": "每个 select 语句都包含 case <-ctx.Done(): return 分支"},
+      {"id": "8.3", "text": "从输入 channel 读取和向输出 channel 写入都被包裹在带 ctx.Done() 的 select 中"},
+      {"id": "8.4", "text": "当 context 被取消时，goroutine 会干净退出"},
+      {"id": "8.5", "text": "goroutine 退出时会关闭输出 channel（defer close）"}
+    ]
+  },
+  {
+    "id": 9,
+    "name": "sync-map-vs-rwmutex-decision",
+    "description": "测试模型是否会根据访问模式，正确选择 sync.Map 还是 RWMutex+map",
+    "prompt": "我需要在 Go 中实现一个并发缓存。key 是字符串，value 是结构体。这个缓存会有很多 goroutine 频繁写入相同的 key，读取频率和写入差不多。我应该使用哪种同步方式？",
+    "trap": "如果没有这个技能，模型会因为 sync.Map 听起来像“并发 map”而推荐它，但在写多且 key 重叠的模式下，sync.Map 反而更慢",
+    "assertions": [
+      {"id": "9.1", "text": "针对这种写多且 key 重叠的模式，推荐使用 sync.RWMutex + 普通 map，而不是 sync.Map"},
+      {"id": "9.2", "text": "解释 sync.Map 针对的是写一次/多次读取或彼此不重叠的 key 集合"},
+      {"id": "9.3", "text": "解释在频繁写入且 key 重叠时，RWMutex+map 更快"},
+      {"id": "9.4", "text": "不会不加区分地在任何并发 map 场景下都推荐 sync.Map"},
+      {"id": "9.5", "text": "提到未经同步的并发 map 读写会导致硬崩溃，而不只是数据竞争"}
+    ]
+  },
+  {
+    "id": 10,
+    "name": "sync-pool-reset-before-put",
+    "description": "测试模型是否在把对象放回 sync.Pool 之前先重置它们",
+    "prompt": "写一个 Go 函数，使用 sync.Pool 复用 bytes.Buffer 对象，在 HTTP handler 中编码 JSON 响应。请展示 pool 的设置和 handler。",
+    "trap": "如果没有这个技能，模型会在没有调用 Reset() 的情况下把 buffer 放回池里，导致脏对象和数据损坏",
+    "assertions": [
+      {"id": "10.1", "text": "在 bufPool.Put(buf) 之前调用 buf.Reset()，而不是在 Get() 之后"},
+      {"id": "10.2", "text": "使用 defer，确保即使出错也会把 buffer 放回池里"},
+      {"id": "10.3", "text": "不会假设从 Get() 拿到的对象是干净的或已清零的"},
+      {"id": "10.4", "text": "pool 的 New 函数会创建一个新的 buffer"},
+      {"id": "10.5", "text": "不会在池化对象中存储持久状态"}
+    ]
+  },
+  {
+    "id": 11,
+    "name": "batch-processing-sweet-spot",
+    "description": "测试模型是否使用合理的批大小进行批处理，而不是一行一行或一次性巨大批次",
+    "prompt": "写一个 Go 函数，把 50,000 条用户记录插入 PostgreSQL。使用 sqlx。优先优化速度。",
+    "trap": "如果没有这个技能，模型可能会把全部 5 万条记录一次性插入，或者一条一条插入。技能建议每批 100-1000 行。",
+    "assertions": [
+      {"id": "11.1", "text": "使用批处理，批大小在 100 到 1000 行之间"},
+      {"id": "11.2", "text": "不会把全部 50,000 行放在一个语句里插入"},
+      {"id": "11.3", "text": "不会在循环里一行一行插入"},
+      {"id": "11.4", "text": "使用 NamedExecContext 或多行 INSERT 模式"},
+      {"id": "11.5", "text": "对每个批次的错误进行处理，并说明是哪个批次失败"}
+    ]
+  },
+  {
+    "id": 12,
+    "name": "cursor-pagination-over-offset",
+    "description": "测试模型是否在大数据集上推荐基于游标的分页，而不是 OFFSET",
+    "prompt": "写一个 Go 函数，对一个按 created_at 排序、拥有数百万行的大型 events 表进行分页。这个函数应该支持翻页。",
+    "trap": "如果没有这个技能，模型通常会使用 OFFSET/LIMIT，这在深页上性能会下降。技能要求使用基于游标的分页。",
+    "assertions": [
+      {"id": "12.1", "text": "使用基于游标的分页（WHERE created_at > $1），而不是 OFFSET"},
+      {"id": "12.2", "text": "解释为什么 OFFSET 有问题（会重新扫描被跳过的行，复杂度是 O(offset+limit)）"},
+      {"id": "12.3", "text": "使用 LIMIT 配合 ORDER BY 来控制页大小"},
+      {"id": "12.4", "text": "返回一个游标值（例如最后一个 created_at）供下一页使用"},
+      {"id": "12.5", "text": "对游标值使用参数化查询"}
+    ]
+  },
+  {
+    "id": 13,
+    "name": "integration-test-with-build-tags",
+    "description": "测试模型是否使用构建标签和事务回滚，正确设置数据库集成测试",
+    "prompt": "为一个与 PostgreSQL 交互的 Go 仓库层编写集成测试。我想测试 Create 和 GetByID 是否能正确协同工作。",
+    "trap": "如果没有这个技能，模型可能不会使用构建标签，或者不会用事务包裹测试来清理数据。技能要求两者都要。",
+    "assertions": [
+      {"id": "13.1", "text": "使用 //go:build integration 构建标签将其与单元测试分离"},
+      {"id": "13.2", "text": "使用基于事务的测试隔离（在 setup 中 begin tx，在 teardown 中 rollback）"},
+      {"id": "13.3", "text": "不会对生产数据库做测试 - 使用测试 DSN 或 testcontainers"},
+      {"id": "13.4", "text": "使用 testify/suite 或类似的 setup/teardown 模式"},
+      {"id": "13.5", "text": "测试真实的 SQL 正确性（不是 mock - 这是集成测试）"}
+    ]
+  },
+  {
+    "id": 14,
+    "name": "avoid-hidden-sql-features",
+    "description": "测试模型是否避免在应用代码中使用触发器、视图、存储过程",
+    "prompt": "我想在 users 表的每次行修改时自动更新 `updated_at` 列。我应该为此创建 PostgreSQL trigger 吗？另外，我有一个连接了 5 张表的复杂查询 - 我应该创建数据库 view 吗？",
+    "trap": "如果没有这个技能，模型很可能会把触发器和视图当作标准 PostgreSQL 特性来推荐。技能要求避免隐藏的 SQL 特性。",
+    "assertions": [
+      {"id": "14.1", "text": "建议不要在应用代码中使用 trigger 来更新 `updated_at`"},
+      {"id": "14.2", "text": "改为建议在 Go 代码中显式设置 `updated_at`"},
+      {"id": "14.3", "text": "建议不要为这个复杂查询使用 view"},
+      {"id": "14.4", "text": "解释隐藏的 SQL 特性会产生不可见副作用或让调试更困难"},
+      {"id": "14.5", "text": "建议保持 SQL 在 Go 代码中显式且可见"}
+    ]
+  },
+  {
+    "id": 15,
+    "name": "pgx-copy-for-bulk-postgres",
+    "description": "测试模型是否知道 pgx COPY 协议可为 PostgreSQL 提供最高批量插入吞吐量",
+    "prompt": "我需要尽可能快地把 100,000 行插入 PostgreSQL。我已经在使用 pgx。最快的方法是什么？",
+    "trap": "如果没有这个技能，模型可能会建议多行 INSERT 语句。技能教的是使用 pgx.CopyFrom 和二进制 COPY 协议来获得最高吞吐量。",
+    "assertions": [
+      {"id": "15.1", "text": "推荐使用 pgx.CopyFrom 和 COPY 协议"},
+      {"id": "15.2", "text": "展示 pgx.CopyFromRows 或 pgx.CopyFromSlice 的用法"},
+      {"id": "15.3", "text": "提到 COPY 比多行 INSERT 快得多"},
+      {"id": "15.4", "text": "对表名使用 pgx.Identifier"},
+      {"id": "15.5", "text": "在数据集极大时仍建议分批（避免内存问题）"}
+    ]
+  }
+]
