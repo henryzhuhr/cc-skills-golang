@@ -1,0 +1,342 @@
+[
+  {
+    "id": 1,
+    "name": "minimal-main-and-execute",
+    "description": "测试 main.go 是否保持最小化，只调用 Execute()，并且 os.Exit 由 main 处理，不放在命令内部",
+    "prompt": "使用 Cobra 为名为 'deploy' 的 Go CLI 应用创建入口点。应用应包含一个 root command 和一个 'push' 子命令。编写 main.go 和 root.go。",
+    "trap": "模型把配置逻辑、flag 解析或复杂初始化直接放进 main.go，而不是保持它最小化。也可能在 RunE 中调用 os.Exit，而不是返回错误。",
+    "assertions": [
+      {
+        "id": "1.1",
+        "text": "main.go 只调用 Execute()（或 rootCmd.Execute()）并在出错时由 os.Exit 处理 - main() 中不应包含配置、flag 设置或业务逻辑"
+      },
+      {
+        "id": "1.2",
+        "text": "根命令设置 SilenceUsage: true，以防止在每次错误时都打印完整 usage 文本"
+      },
+      {
+        "id": "1.3",
+        "text": "根命令设置 SilenceErrors: true，以便自行控制错误输出格式"
+      },
+      {
+        "id": "1.4",
+        "text": "子命令不要在 RunE 中调用 os.Exit() - 它们应返回错误，让 main() 决定退出码"
+      },
+      {
+        "id": "1.5",
+        "text": "'push' 子命令通过 init() 函数或 setup 函数中的 rootCmd.AddCommand() 注册"
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "name": "viper-config-layering",
+    "description": "测试 Viper 配置优先级是否正确：flags > env > config file > defaults，并且具备环境变量前缀和配置文件可选",
+    "prompt": "我正在用 Cobra 构建一个 Go CLI 服务工具。它需要一个 --port flag（默认 3000），同时也可以通过 MYSERVER_PORT 环境变量或 ~/.myserver.yaml 配置文件设置。请编写配置初始化代码。",
+    "trap": "模型没有把 flags 绑定到 Viper（导致 flags 和 env/config 脱钩），忘记设置 SetEnvPrefix（导致环境变量冲突），或者在没有配置文件时直接崩溃，而不是忽略 ConfigFileNotFoundError。",
+    "assertions": [
+      {
+        "id": "2.1",
+        "text": "调用 viper.BindPFlag 将 port flag 绑定到 Viper，确保在设置 flag 时 viper.GetInt('port') 返回 flag 的值"
+      },
+      {
+        "id": "2.2",
+        "text": "使用 viper.SetEnvPrefix('MYSERVER' 或类似前缀) 为环境变量命名空间化，避免冲突"
+      },
+      {
+        "id": "2.3",
+        "text": "调用 viper.AutomaticEnv() 以启用自动环境变量绑定"
+      },
+      {
+        "id": "2.4",
+        "text": "能够优雅处理 viper.ConfigFileNotFoundError（忽略它） - 配置文件是可选的，缺失时不应崩溃"
+      },
+      {
+        "id": "2.5",
+        "text": "优先级顺序正确：CLI flags > 环境变量 > 配置文件 > 默认值"
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "name": "persistent-pre-run-config-init",
+    "description": "测试配置初始化是否在根命令的 PersistentPreRunE 中完成",
+    "prompt": "我的 Go CLI 有一个 root command 和三个子命令（serve、migrate、status）。它们都需要从配置中读取数据库 DSN。应该在哪里初始化配置，才能让所有子命令都能访问？请编写代码。",
+    "trap": "模型把配置初始化放进每个子命令的 RunE 中（重复逻辑），或者使用全局 init() 函数而不是 PersistentPreRunE，或者把它放进 cobra.OnInitialize 却没有正确连接到命令树。",
+    "assertions": [
+      {
+        "id": "3.1",
+        "text": "配置初始化发生在根命令的 PersistentPreRunE 中 - 这样可以确保在每个子命令之前执行"
+      },
+      {
+        "id": "3.2",
+        "text": "配置初始化没有在每个子命令的 RunE 中重复 - 它只在根命令中执行一次"
+      },
+      {
+        "id": "3.3",
+        "text": "--config flag（或等价项）是根命令上的 persistent flag，因此所有子命令都能继承"
+      },
+      {
+        "id": "3.4",
+        "text": "环境变量使用 replacer（SetEnvKeyReplacer）处理连字符到下划线的映射（例如 log-level 变成 LOG_LEVEL）"
+      },
+      {
+        "id": "3.5",
+        "text": "日志被配置为写入 stderr，而不是 stdout"
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "name": "stdout-vs-stderr-separation",
+    "description": "测试程序输出应写入 stdout，而诊断、错误和日志应写入 stderr",
+    "prompt": "使用 Cobra 编写一个名为 'list-users' 的 Go CLI 命令，从数据库获取用户并打印出来。它应该记录进度消息、处理错误，并且支持被管道传递给其他命令（例如 `myapp list-users | grep admin`）。请编写 RunE 函数。",
+    "trap": "模型把日志消息、错误消息或进度指示器写到 stdout（使用 fmt.Println），而不是 stderr，这会污染管道输出。也可能直接使用 os.Stdout，而不是 cmd.OutOrStdout()。",
+    "assertions": [
+      {
+        "id": "4.1",
+        "text": "程序输出（用户列表）通过 cmd.OutOrStdout() 或 fmt.Fprint(cmd.OutOrStdout(), ...) 写入 stdout - 绝不是直接写入 os.Stdout"
+      },
+      {
+        "id": "4.2",
+        "text": "日志消息、进度指示器或诊断输出写入 stderr（通过 slog、log 或 fmt.Fprint(os.Stderr, ...)）- 绝不是写入 stdout"
+      },
+      {
+        "id": "4.3",
+        "text": "错误消息写入 stderr（通过 cmd.ErrOrStderr() 或 os.Stderr），而不是与 stdout 上的程序输出混在一起"
+      },
+      {
+        "id": "4.4",
+        "text": "使用 cmd.OutOrStdout() 而不是直接使用 os.Stdout，这样测试就能捕获输出"
+      },
+      {
+        "id": "4.5",
+        "text": "函数从 RunE 返回错误，而不是在失败时调用 os.Exit() 或 log.Fatal()"
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "name": "version-ldflags-injection",
+    "description": "测试版本信息是否通过 ldflags 在构建时注入，而不是硬编码",
+    "prompt": "给我的 Go CLI 应用添加一个 'version' 命令，显示版本、git commit 和构建日期。应该如何处理版本字符串？",
+    "trap": "模型把版本字符串硬编码为常量（const version = \"1.0.0\"），而不是使用 ldflags 注入。也可能没有包含构建命令示例。",
+    "assertions": [
+      {
+        "id": "5.1",
+        "text": "版本、commit 和日期是包级变量（var，而不是 const），并使用 'dev' 或 'unknown' 之类的占位默认值"
+      },
+      {
+        "id": "5.2",
+        "text": "展示或说明用于在编译时注入这些值的 -ldflags '-X ...' 构建命令"
+      },
+      {
+        "id": "5.3",
+        "text": "version 命令使用 cmd.OutOrStdout() 输出，而不是 fmt.Println 或直接使用 os.Stdout"
+      },
+      {
+        "id": "5.4",
+        "text": "版本不是硬编码为一个会与 git tag 脱节的 const 字符串"
+      },
+      {
+        "id": "5.5",
+        "text": "可选地包含 runtime/debug.ReadBuildInfo() 作为 Go module 版本信息的回退或补充"
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "name": "exit-code-conventions",
+    "description": "测试 Unix 退出码映射是否正确 - 成功返回 0，通用错误返回 1，使用错误返回 2",
+    "prompt": "我的 Go CLI 工具需要为不同失败类型报告不同的退出码：无效参数、缺少配置文件、网络超时以及成功完成。请在 main.go 中编写错误处理和退出码逻辑。",
+    "trap": "模型对所有错误都使用相同的退出码（1），或者在命令处理函数深处调用 os.Exit，而不是在 main() 中处理。也可能使用非标准退出码。",
+    "assertions": [
+      {
+        "id": "6.1",
+        "text": "成功返回退出码 0，通用运行时错误返回退出码 1，使用/参数错误返回退出码 2 - 符合 Unix 约定"
+      },
+      {
+        "id": "6.2",
+        "text": "os.Exit() 只在 main() 中调用，不在 RunE 函数或命令处理器中调用"
+      },
+      {
+        "id": "6.3",
+        "text": "使用有类型的错误或错误包装模式（例如带 Code 字段的 ExitError）将退出码从命令传递给 main"
+      },
+      {
+        "id": "6.4",
+        "text": "错误从命令中返回，而不是用 os.Exit() 直接吞掉，从而跳过 defer 清理"
+      },
+      {
+        "id": "6.5",
+        "text": "不同的错误类别映射到不同的退出码，而不是所有错误都返回退出码 1"
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "name": "signal-handling-with-context",
+    "description": "测试信号处理是否使用 signal.NotifyContext 进行基于 context 的取消传播",
+    "prompt": "我的 Go CLI 有一个长时间运行的 'serve' 命令，会启动 HTTP server。我需要在用户按下 Ctrl+C 时优雅关闭。请编写信号处理代码。",
+    "trap": "模型使用原始信号通道和 signal.Notify，而不是 signal.NotifyContext，因此缺少 context 传播。也可能没有处理关闭超时，或者遗漏 SIGTERM。",
+    "assertions": [
+      {
+        "id": "7.1",
+        "text": "使用 signal.NotifyContext 通过 context 传播取消 - 不是使用原始通道配合 signal.Notify 和手动 select"
+      },
+      {
+        "id": "7.2",
+        "text": "同时处理 os.Interrupt（Ctrl+C / SIGINT）和 syscall.SIGTERM（容器编排系统）"
+      },
+      {
+        "id": "7.3",
+        "text": "创建带超时的 shutdown context（例如 10-30 秒）用于优雅关闭，而不是无限期阻塞"
+      },
+      {
+        "id": "7.4",
+        "text": "调用 srv.Shutdown(ctx) 进行优雅 HTTP server 关闭，而不是调用会丢弃正在处理请求的 srv.Close()"
+      },
+      {
+        "id": "7.5",
+        "text": "区分 http.ErrServerClosed（正常关闭）与意外的 server 错误"
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "name": "flag-binding-and-constraints",
+    "description": "测试 flag 模式：persistent 与 local、必填 flag、互斥关系，以及与 Viper 的绑定",
+    "prompt": "我的 Go CLI 'deploy' 命令需要这些 flags:\n- --env（必填，且必须是 dev、staging、prod 之一）\n- --tag（必填，docker 镜像标签）\n- --dry-run 和 --force（互斥）\n- --verbose（所有命令都可用，而不仅仅是 deploy）\n\n请使用 Cobra 编写 flag 设置代码。",
+    "trap": "模型把 --verbose 做成了 deploy 上的 local flag，而不是 persistent flag，没用 MarkFlagsMutuallyExclusive 处理 dry-run/force，或者忘记把 flags 绑定到 Viper。",
+    "assertions": [
+      {
+        "id": "8.1",
+        "text": "--verbose 是根命令上的 persistent flag（PersistentFlags），不是 deploy 上的 local flag - 它需要对所有命令可用"
+      },
+      {
+        "id": "8.2",
+        "text": "使用 MarkFlagRequired 为 --env 和 --tag flags 设为必填"
+      },
+      {
+        "id": "8.3",
+        "text": "使用 MarkFlagsMutuallyExclusive 处理 --dry-run 和 --force"
+      },
+      {
+        "id": "8.4",
+        "text": "使用 RegisterFlagCompletionFunc 为 --env 提供补全值（dev、staging、prod）"
+      },
+      {
+        "id": "8.5",
+        "text": "通过 viper.BindPFlag 将可配置 flags 绑定到 Viper，这样它们就可以通过环境变量或配置文件设置"
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "name": "argument-validation",
+    "description": "测试是否使用 Cobra 内置参数校验器，而不是在 RunE 中手动校验",
+    "prompt": "我有三个 Cobra 命令：\n1. 'status' - 不接受任何参数\n2. 'deploy' - 恰好接受一个参数（服务名）\n3. 'scale' - 接受 2-3 个参数（service、replica count、可选 region）\n\n应该如何为每个命令校验参数？",
+    "trap": "模型在 RunE 中手动检查 len(args)，而不是使用 Cobra 的声明式校验器（cobra.NoArgs、cobra.ExactArgs、cobra.RangeArgs）。也可能在内置校验器就足够时使用自定义校验。",
+    "assertions": [
+      {
+        "id": "9.1",
+        "text": "status 命令使用 cobra.NoArgs - 而不是手动检查 len(args) == 0"
+      },
+      {
+        "id": "9.2",
+        "text": "deploy 命令使用 cobra.ExactArgs(1) - 而不是手动检查 len(args) != 1"
+      },
+      {
+        "id": "9.3",
+        "text": "scale 命令使用 cobra.RangeArgs(2, 3) - 而不是手动检查 len(args) < 2 || len(args) > 3"
+      },
+      {
+        "id": "9.4",
+        "text": "校验器设置在命令结构体的 Args 字段上，而不是在 RunE 内实现"
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "name": "cli-testing-pattern",
+    "description": "测试 CLI 命令是否通过程序化执行并捕获输出来进行测试",
+    "prompt": "为一个名为 'greet' 的 Cobra CLI 命令编写测试，它接受一个 --name flag 并打印问候语。请测试默认行为和自定义名称，并展示测试 helper 和测试函数。",
+    "trap": "模型通过运行已编译二进制的 os.exec 来测试，而不是程序化执行命令。也可能没有通过 cmd.SetOut/cmd.SetErr 缓冲区捕获输出。",
+    "assertions": [
+      {
+        "id": "10.1",
+        "text": "创建一个 executeCommand helper：设置缓冲区，调用 cmd.SetOut(buf) 和 cmd.SetErr(buf)，设置 args，并执行命令"
+      },
+      {
+        "id": "10.2",
+        "text": "测试采用 table-driven 方式，包含多个 case（至少默认名称和自定义名称）"
+      },
+      {
+        "id": "10.3",
+        "text": "使用 cmd.SetArgs() 程序化传递参数 - 不是 os/exec.Command"
+      },
+      {
+        "id": "10.4",
+        "text": "通过设置在命令上的 bytes.Buffer 捕获输出 - 不是重定向 os.Stdout"
+      },
+      {
+        "id": "10.5",
+        "text": "测试同时检查输出字符串和错误返回值"
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "name": "machine-readable-output-format",
+    "description": "测试是否支持带有多种格式（json/table/plain）的 --output flag，以便脚本化使用",
+    "prompt": "我的 Go CLI 命令 'list-services' 会显示正在运行的服务。我需要它同时支持人类可读和机器可解析的输出，以便脚本使用。最好的方法是什么？",
+    "trap": "模型只支持单一输出格式，或者用 --json 布尔 flag 代替灵活的 --output 格式 flag。也可能没有使用 tabwriter 做表格输出。",
+    "assertions": [
+      {
+        "id": "11.1",
+        "text": "支持一个 --output flag，至少包含 json 和 table 格式（而不只是 --json 布尔开关）"
+      },
+      {
+        "id": "11.2",
+        "text": "JSON 输出使用 encoding/json encoder 写入 cmd.OutOrStdout()"
+      },
+      {
+        "id": "11.3",
+        "text": "Table 输出使用 text/tabwriter 或类似方案对齐列 - 不是临时拼接空格"
+      },
+      {
+        "id": "11.4",
+        "text": "默认格式是人类可读的（table），JSON/plain 作为可选的机器格式"
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "name": "shell-completion-setup",
+    "description": "测试 shell 补全命令以及 flag 的自定义补全是否设置正确",
+    "prompt": "为使用 Cobra 构建的 Go CLI 添加 shell 补全支持。我希望用户能够运行 'myapp completion bash' 来生成补全脚本。同时，--env flag 在 tab 补全时应建议 'dev'、'staging'、'prod'。",
+    "trap": "模型从头实现补全，而不是使用 Cobra 内置的生成器。也可能忘记设置 ValidArgs 字段或 RegisterFlagCompletionFunc 来实现自定义补全。",
+    "assertions": [
+      {
+        "id": "12.1",
+        "text": "创建一个 'completion' 子命令，支持 bash、zsh、fish 和 powershell 作为参数"
+      },
+      {
+        "id": "12.2",
+        "text": "使用 Cobra 内置的 completion 生成器（GenBashCompletionV2、GenZshCompletion、GenFishCompletion、GenPowerShellCompletionWithDesc） - 不是自定义补全脚本"
+      },
+      {
+        "id": "12.3",
+        "text": "使用 RegisterFlagCompletionFunc 为 --env flag 提供 dev/staging/prod 的补全建议"
+      },
+      {
+        "id": "12.4",
+        "text": "使用 cobra.ExactValidArgs 或 ValidArgs 来校验 completion 命令本身的补全参数"
+      },
+      {
+        "id": "12.5",
+        "text": "对于不接受文件路径的 flags，返回 cobra.ShellCompDirectiveNoFileComp"
+      }
+    ]
+  }
+]
