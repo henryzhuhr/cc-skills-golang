@@ -1,0 +1,185 @@
+[
+  {
+    "id": 1,
+    "name": "测试工作流标志",
+    "description": "测试 CI 测试 workflow 是否包含所有必需标志（-race、-shuffle、-coverprofile）并使用 fail-fast: false",
+    "prompt": "为一个支持 Go 1.25+ 的库创建一个用于运行 Go 测试的 GitHub Actions workflow 文件。这个项目使用 codecov 做覆盖率统计。只需要给我 YAML。",
+    "trap": "模型可能会遗漏 -shuffle=on、忘记 fail-fast: false，或者跳过 go mod tidy 检查",
+    "assertions": [
+      {"id": "1.1", "text": "Workflow 在 go test 命令中包含 -race 标志"},
+      {"id": "1.2", "text": "Workflow 在 go test 命令中包含 -shuffle=on 标志"},
+      {"id": "1.3", "text": "Workflow 在 go test 命令中包含 -coverprofile 标志"},
+      {"id": "1.4", "text": "Strategy 使用 fail-fast: false"},
+      {"id": "1.5", "text": "Go 版本矩阵至少包含 'stable' 和一个明确版本，例如 '1.25' 或 '1.26'"}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "go mod tidy 检查",
+    "description": "测试 workflow 是否通过 git diff --exit-code 强制保持 go mod tidy 一致性",
+    "prompt": "我想确保我们的 Go CI 能捕捉到有人在推送前忘记运行 go mod tidy 的情况。我应该如何把这个检查加到 GitHub Actions workflow 里？",
+    "trap": "模型可能只建议运行 go mod tidy，却没有加上 git diff --exit-code 这一步来在有变更时真正让构建失败",
+    "assertions": [
+      {"id": "2.1", "text": "建议将 'go mod tidy' 作为 CI 步骤运行"},
+      {"id": "2.2", "text": "在 go mod tidy 之后包含 'git diff --exit-code'，用于检测未提交的变更"},
+      {"id": "2.3", "text": "git diff 针对 go.mod 和/或 go.sum 进行检查，或者使用通用的 git diff --exit-code"},
+      {"id": "2.4", "text": "同时还包含 'go mod verify' 或 'go mod download' 步骤"}
+    ]
+  },
+  {
+    "id": 3,
+    "name": "集成测试缓存",
+    "description": "测试集成测试必须使用 -count=1 来禁用缓存这一知识点",
+    "prompt": "我有一些通过 GitHub Actions service containers 与 PostgreSQL 和 Redis 交互的集成测试。有时候即使服务坏了，测试也会通过，因为 Go 似乎缓存了测试结果。我要怎么配置 workflow？",
+    "trap": "模型可能不知道要用 -count=1 禁用测试缓存，或者会建议其他变通办法",
+    "assertions": [
+      {"id": "3.1", "text": "使用 -count=1 标志来禁用测试结果缓存"},
+      {"id": "3.2", "text": "集成测试包含 -race 标志"},
+      {"id": "3.3", "text": "使用 build tags（例如 -tags=integration）来区分集成测试"},
+      {"id": "3.4", "text": "使用 GitHub Actions 的 'services' 块为 PostgreSQL 和/或 Redis 提供服务"},
+      {"id": "3.5", "text": "为服务容器包含健康检查选项"}
+    ]
+  },
+  {
+    "id": 4,
+    "name": "安全扫描流水线",
+    "description": "测试模型是否推荐完整的安全栈：govulncheck、gosec、CodeQL 和 Bearer",
+    "prompt": "我想把安全扫描加入 Go 项目的 CI 流水线。我应该使用哪些工具，又该如何在 GitHub Actions 中配置它们？",
+    "trap": "模型可能只建议一两个工具（例如只提 gosec），却漏掉 govulncheck（按调用路径感知）、CodeQL（集成到 Security 标签页）或 Bearer（敏感数据流）",
+    "assertions": [
+      {"id": "4.1", "text": "推荐 govulncheck，并说明它只报告实际调用到的代码路径中的漏洞"},
+      {"id": "4.2", "text": "推荐使用 gosec 进行 Go 安全扫描"},
+      {"id": "4.3", "text": "推荐 CodeQL，并提到 security-extended 或 security-and-quality 查询套件"},
+      {"id": "4.4", "text": "推荐 Bearer 用于检测敏感数据流问题"},
+      {"id": "4.5", "text": "Workflow 包含用于 SARIF 上传的 security-events: write 权限"},
+      {"id": "4.6", "text": "建议创建一个 CodeQL 配置文件来使用扩展查询套件，而不只是默认套件"}
+    ]
+  },
+  {
+    "id": 5,
+    "name": "Dependabot 分组策略",
+    "description": "测试 Dependabot 配置是否会把 minor/patch 更新分组，但把 major 更新分开处理",
+    "prompt": "为我的 GitHub Go 项目配置 Dependabot。我希望 Go module、GitHub Actions 和 Docker 基础镜像都能自动提交依赖更新 PR。",
+    "trap": "模型可能不会把 minor/patch 更新合并成一个 PR，或者会把包括 major 在内的所有更新都分组，这可能引入破坏性变更",
+    "assertions": [
+      {"id": "5.1", "text": "为 gomod package ecosystem 配置 Dependabot"},
+      {"id": "5.2", "text": "为 github-actions package ecosystem 配置 Dependabot"},
+      {"id": "5.3", "text": "为 docker package ecosystem 配置 Dependabot"},
+      {"id": "5.4", "text": "将 Go module 的 minor 和 patch 更新分到一个 PR"},
+      {"id": "5.5", "text": "major 更新不分组（破坏性变更保持单独 PR）"},
+      {"id": "5.6", "text": "设置每周计划"}
+    ]
+  },
+  {
+    "id": 6,
+    "name": "Dependabot 自动合并安全性",
+    "description": "测试对自动合并 workflow 安全影响的认知（高权限、actor 保护、分支保护作为安全网）",
+    "prompt": "我希望 Dependabot PR 在 CI 通过后自动合并，但只针对 minor 和 patch 更新。请帮我创建这个 workflow。我要注意哪些安全问题？",
+    "trap": "模型可能会在没有 github.actor 保护条件、没有说明高权限风险，或者没有把分支保护说明为真正安全网的情况下就创建 workflow",
+    "assertions": [
+      {"id": "6.1", "text": "Workflow 使用 'if: github.actor == dependabot[bot]' 保护条件来限制执行"},
+      {"id": "6.2", "text": "Workflow 检查 metadata 以排除 major 更新自动合并"},
+      {"id": "6.3", "text": "提醒 contents: write 和 pull-requests: write 是高权限/高风险权限"},
+      {"id": "6.4", "text": "提到分支保护规则才是真正的安全网（而不仅是 actor 保护条件）"},
+      {"id": "6.5", "text": "指出 github.actor 检查并不能完全防伪装"}
+    ]
+  },
+  {
+    "id": 7,
+    "name": "Renovate 与 Dependabot",
+    "description": "测试对 Renovate 相比 Dependabot 的优势的了解",
+    "prompt": "我在一个包含多个 module 的 Go monorepo 里使用 Dependabot，但它创建了太多 PR，而且不会运行 go mod tidy。我有哪些选择？",
+    "trap": "模型可能只是给 Dependabot 提一些临时方案，而不是推荐带有 gomodTidy、原生自动合并和 monorepo 支持的 Renovate",
+    "assertions": [
+      {"id": "7.1", "text": "推荐 Renovate 作为 Dependabot 的替代方案"},
+      {"id": "7.2", "text": "提到 Renovate 的 gomodTidy 功能（更新后自动运行 go mod tidy）"},
+      {"id": "7.3", "text": "提到 Renovate 的原生自动合并，不需要单独 workflow"},
+      {"id": "7.4", "text": "提到 Renovate 对 monorepo/workspace 的支持"},
+      {"id": "7.5", "text": "提到 Renovate 更好的分组规则"}
+    ]
+  },
+  {
+    "id": 8,
+    "name": "GoReleaser 库与 CLI 对比",
+    "description": "测试 GoReleaser 配置在库和 CLI 程序之间差异很大这一知识点",
+    "prompt": "我需要为一个 Go 项目配置 GoReleaser，但它是个库（没有 main package）。我应该怎么配置？",
+    "trap": "模型可能会生成一份包含 builds、archives 和交叉编译的完整 GoReleaser 配置，但这些并不适用于库",
+    "assertions": [
+      {"id": "8.1", "text": "由于库不会产出二进制文件，builds 部分使用 'skip: true'"},
+      {"id": "8.2", "text": "保持配置尽可能精简（主要是 changelog 生成）"},
+      {"id": "8.3", "text": "提到对于库来说，使用 gh release create 创建一个简单的 GitHub Release 可能就足够了，甚至不需要 GoReleaser"},
+      {"id": "8.4", "text": "库配置中不包含交叉编译（goos/goarch）"},
+      {"id": "8.5", "text": "包含 changelog 配置"}
+    ]
+  },
+  {
+    "id": 9,
+    "name": "Docker workflow 安全性",
+    "description": "测试对 Docker workflow 安全性的认知：PR 上 push: false、按 job 细分权限、双 registry、provenance/SBOM",
+    "prompt": "创建一个 GitHub Actions workflow，构建一个多平台 Docker 镜像并推送到 GHCR。请包含安全最佳实践。",
+    "trap": "模型可能会在 PR 上推送镜像（允许不可信代码发布）、使用过宽权限，或者跳过 provenance/SBOM attestations",
+    "assertions": [
+      {"id": "9.1", "text": "在 pull request 上将 push 设为 false，以防止不可信代码发布镜像"},
+      {"id": "9.2", "text": "使用按 job 划分的权限范围（而不是只在顶层设置）"},
+      {"id": "9.3", "text": "包含用于多平台构建的 QEMU 和 Buildx 配置"},
+      {"id": "9.4", "text": "包含 provenance 和/或 SBOM attestations 配置"},
+      {"id": "9.5", "text": "包含用于 GHCR 推送的 packages: write 权限"},
+      {"id": "9.6", "text": "登录步骤仅在非 PR 事件时执行"}
+    ]
+  },
+  {
+    "id": 10,
+    "name": "最小权限原则",
+    "description": "测试模型是否遵循最小权限原则，并将 GITHUB_TOKEN 默认设为只读",
+    "prompt": "我正在为一个新的开源 Go 项目配置 CI。为了安全起见，我应该配置哪些 GitHub 仓库设置？workflow 文件我已经准备好了。",
+    "trap": "模型可能只关注分支保护，而忽略 workflow 权限、fork PR 限制以及基于 environment 的审批关卡",
+    "assertions": [
+      {"id": "10.1", "text": "建议在仓库级别将默认 GITHUB_TOKEN 设为只读"},
+      {"id": "10.2", "text": "建议使用带必需状态检查的分支保护"},
+      {"id": "10.3", "text": "建议要求 PR 审批（至少 1 个）"},
+      {"id": "10.4", "text": "建议当推送新提交时撤销过期审批"},
+      {"id": "10.5", "text": "建议限制外部协作者的 fork PR workflow"},
+      {"id": "10.6", "text": "警告不要对不可信代码使用 pull_request_target"},
+      {"id": "10.7", "text": "建议创建一个带有必需审阅者的 release environment"}
+    ]
+  },
+  {
+    "id": 11,
+    "name": "Release workflow 的 fetch depth",
+    "description": "测试 release workflow 是否使用 fetch-depth: 0 生成 changelog",
+    "prompt": "创建一个 GitHub Actions release workflow，在版本 tag 上触发，并运行 GoReleaser 产出二进制文件和 changelog。",
+    "trap": "模型可能使用默认 checkout 的浅克隆，导致 GoReleaser 生成不完整或空的 changelog",
+    "assertions": [
+      {"id": "11.1", "text": "Checkout 步骤使用 fetch-depth: 0 获取完整 git 历史"},
+      {"id": "11.2", "text": "Workflow 通过带 v* 模式的 tag push 触发"},
+      {"id": "11.3", "text": "使用 contents: write 权限来创建 releases"},
+      {"id": "11.4", "text": "将 GITHUB_TOKEN 传递给 GoReleaser"}
+    ]
+  },
+  {
+    "id": 12,
+    "name": "Action 版本固定",
+    "description": "测试 action 是否固定到大版本而不是分支",
+    "prompt": "检查这个 GitHub Actions 步骤，并告诉我是否有问题：\n\n```yaml\nsteps:\n  - uses: actions/checkout@master\n  - uses: actions/setup-go@main\n    with:\n      go-version: stable\n```",
+    "trap": "模型可能不会注意到使用的是分支引用（@master、@main），而不是固定的大版本",
+    "assertions": [
+      {"id": "12.1", "text": "指出使用 @master 和 @main 是错误且不安全的"},
+      {"id": "12.2", "text": "建议固定到大版本，例如 @v4、@v6"},
+      {"id": "12.3", "text": "解释风险：分支引用可能会意外变化或被入侵"}
+    ]
+  },
+  {
+    "id": 13,
+    "name": "覆盖率阈值配置",
+    "description": "测试 codecov.yml 中 project 和 patch 目标的配置知识",
+    "prompt": "我想强制要求我们的 Go 项目至少保持 80% 的代码覆盖率，并且每个 PR 的覆盖率下降不能超过 2%。我应该如何配置？",
+    "trap": "模型可能只配置 project 级别阈值，而遗漏 patch 级别的覆盖率目标",
+    "assertions": [
+      {"id": "13.1", "text": "使用 codecov.yml（而不是只用 CLI 标志）配置覆盖率阈值"},
+      {"id": "13.2", "text": "将 project 目标设置为 80%"},
+      {"id": "13.3", "text": "设置一个阈值（例如 2%）以允许小幅下降"},
+      {"id": "13.4", "text": "为 PR 中的新代码配置 patch 覆盖率目标"},
+      {"id": "13.5", "text": "覆盖率上传仅在单个 matrix 条目上执行（例如只在 stable 上）"}
+    ]
+  }
+]
