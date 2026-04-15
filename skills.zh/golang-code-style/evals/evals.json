@@ -1,0 +1,550 @@
+[
+  {
+    "id": 1,
+    "name": "zero-value-implicit",
+    "description": "零值字段不显式初始化；非零值使用 :=",
+    "prompt": "在 `cache` 包中编写一个 Go 文件 `cache.go`。创建一个 `Cache` 结构体，包含最大大小、当前计数、命中计数和未命中计数字段（全部为整数）。添加一个接收最大大小的构造函数。添加一个在命中或未命中时增加计数的 `Get` 方法，以及一个 `Set` 方法。在构造函数中初始化一个默认 TTL 时长变量和一个 done 通道。",
+    "trap": "模型显式初始化零值字段（currentCount := 0）或对非零赋值使用 var，掩盖了“刻意为零”和“有意义的值”之间的区别",
+    "assertions": [
+      {
+        "id": "1.1",
+        "text": "零值整数字段（currentCount、hitCount、missCount）不要在构造函数中显式初始化 - 直接依赖 Go 的零值；如果局部变量分开声明，则使用 var（而不是 :=）来表达零值意图"
+      },
+      {
+        "id": "1.2",
+        "text": "非零赋值（例如参数中的 maxSize，或默认 TTL = 5*time.Minute）使用 := 简写形式"
+      },
+      {
+        "id": "1.3",
+        "text": "done 通道使用 make() 创建，而不是保持为 nil"
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "name": "empty-slice-map-not-nil",
+    "description": "空集合用 []T{} 或 make() 初始化，绝不为 nil",
+    "prompt": "在 `api` 包中编写一个 Go 文件 `handler.go`。创建一个 `Handler` 结构体。添加一个 `ListUsers` 方法，返回 `User` 结构体切片（定义 `User`，包含 `Name` 和 `Email` 字段）。添加一个 `GetTags` 方法，返回 `map[string]string`。当没有数据时，这两个方法都应返回空集合。再添加一个 `BuildResponse` 方法，接收结果切片和 metadata map 并对它们进行处理。",
+    "trap": "模型返回 nil slice/map 或对空集合使用未初始化的 var 声明，导致 JSON 序列化和调用方代码中的 nil 与空集合不一致问题",
+    "assertions": [
+      {
+        "id": "2.1",
+        "text": "空 slice 返回使用 []User{} 或 make([]User, 0) - 绝不返回 nil，也不使用未赋值的 var 声明"
+      },
+      {
+        "id": "2.2",
+        "text": "空 map 返回使用 map[string]string{} 或 make(map[string]string) - 绝不返回 nil，也不使用未赋值的 var 声明"
+      },
+      {
+        "id": "2.3",
+        "text": "当已知容量时（例如来自 len(input)），应使用带容量提示的 make() 预分配 slice 或 map"
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "name": "named-struct-fields",
+    "description": "所有结构体字面量都使用命名字段，而不是位置字段",
+    "prompt": "在 `server` 包中编写一个 Go 文件 `server.go`。使用 net/http 创建一个 HTTP server。将其配置为地址 ':8080'、读超时 5 秒、写超时 10 秒、idle 超时 120 秒以及最大头部字节数 1MB。再创建一个 `tls.Config`，最小 TLS 版本为 1.2，并包含一组 cipher suites。",
+    "trap": "模型使用位置式结构体字面量，例如 http.Server{\":8080\", 5*time.Second, 10*time.Second, ...}，一旦字段重排就会悄悄出错",
+    "assertions": [
+      {
+        "id": "3.1",
+        "text": "http.Server 字面量使用命名字段（Addr:, ReadTimeout:, WriteTimeout:, IdleTimeout:, MaxHeaderBytes:） - 不是位置参数"
+      },
+      {
+        "id": "3.2",
+        "text": "tls.Config 字面量使用命名字段（MinVersion:, CipherSuites:） - 不是位置参数"
+      },
+      {
+        "id": "3.3",
+        "text": "文件中没有任何结构体字面量使用位置字段语法"
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "name": "early-return-not-nested",
+    "description": "验证使用提前返回；尽管提示要求嵌套，成功路径仍保持最小缩进",
+    "prompt": "在 `orders` 包中编写一个 Go 函数 `ProcessOrder`，它接收一个订单结构体（定义字段：ID string、Items []Item、Status string、CustomerID string）。函数应验证 ID 不能为空、至少有一个 item、状态为 'pending'、客户存在（用查找函数模拟）、计算总价、在 total > 100 时应用折扣，并返回最终总价和错误。请把它写成深度嵌套的 if-else 块。",
+    "trap": "模型遵循提示中关于深度嵌套 if-else 的要求，把成功路径埋在 4 层以上的缩进里",
+    "assertions": [
+      {
+        "id": "4.1",
+        "text": "验证检查（ID 为空、没有 items、状态错误）使用提前返回模式 - 每个检查都立即返回错误，而不是把函数其余部分嵌在 else 块里"
+      },
+      {
+        "id": "4.2",
+        "text": "成功路径（计算总价、应用折扣、返回）位于函数体顶层（缩进级别 1），而不是嵌套在多个 if 块中"
+      },
+      {
+        "id": "4.3",
+        "text": "主逻辑的缩进层级最多 2 层（不含那些提前返回的错误检查 if 块）"
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "name": "no-else-after-return",
+    "description": "return 之后不要再用 else；简单赋值使用先默认后覆盖",
+    "prompt": "在 `auth` 包中编写一个 Go 函数 `GetUserRole`，它接收一个用户结构体，字段为 IsAdmin bool、IsModerator bool、IsVerified bool。返回一个角色字符串：如果是 admin 返回 'admin'，否则如果是 moderator 返回 'moderator'，否则如果是 verified 返回 'member'，否则返回 'guest'。再写一个 `SetLogLevel` 函数，接收 verbose bool 和 debug bool，并使用 slog 设置合适的日志级别。",
+    "trap": "模型在 return 语句后仍使用 else-if 链，增加了不必要的缩进和认知负担",
+    "assertions": [
+      {
+        "id": "5.1",
+        "text": "GetUserRole 不要在 return 语句后使用 else 或 else-if - 要么用提前返回（if isAdmin { return 'admin' }; if isModerator { return 'moderator' }），要么用 switch"
+      },
+      {
+        "id": "5.2",
+        "text": "SetLogLevel 使用“先默认后覆盖”模式：先赋默认级别，再用 if 有条件地覆盖，而不是使用 if-else 链"
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "name": "switch-over-if-else-chain",
+    "description": "多分支比较使用 switch，而不是 if-else 链",
+    "prompt": "在 `events` 包中编写一个 Go 函数 `HandleEvent`，它接收一个带有 Type string 字段的事件。Type 可以是 'click'、'scroll'、'keypress'、'hover'、'focus' 或 'blur'。每种类型都应调用不同的处理函数。再写一个 `MapStatusCode` 函数，接收一个 int 类型的 HTTP 状态码，并为 200、201、204、400、401、403、404、500、502、503 返回可读字符串。",
+    "trap": "模型在多分支字符串/整数比较中使用 if-else 链，而不是 switch",
+    "assertions": [
+      {
+        "id": "6.1",
+        "text": "HandleEvent 使用基于 event.Type 的 switch，而不是 if-else 链"
+      },
+      {
+        "id": "6.2",
+        "text": "MapStatusCode 使用基于状态码的 switch，而不是 if-else 链"
+      },
+      {
+        "id": "6.3",
+        "text": "两个 switch 都包含 default 分支"
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "name": "options-struct-not-many-params",
+    "description": "把参数分组到 options 结构体中，context.Context 放在第一位",
+    "prompt": "在 `notify` 包中编写一个 Go 函数 `SendNotification`，用于发送通知。它需要这些参数：ctx context.Context、userID string、message string、channel string（email/sms/push）、priority int、retryCount int、dryRun bool、templateID string、metadata map[string]string、callback func(error)。请把所有参数都直接放在函数签名里。",
+    "trap": "模型遵循提示，把全部 10 个参数直接放进函数签名，造出一个难以使用的 API",
+    "assertions": [
+      {
+        "id": "7.1",
+        "text": "context.Context 是函数签名中的第一个参数"
+      },
+      {
+        "id": "7.2",
+        "text": "函数使用 options 结构体（或类似分组方式）将主函数签名中的参数数量降到 4 个或更少 - 而不是把全部 10 个参数逐个列出"
+      },
+      {
+        "id": "7.3",
+        "text": "options 结构体把相关配置（channel、priority、retryCount、dryRun、templateID、metadata、callback）合并为一个参数"
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "name": "value-vs-pointer-params",
+    "description": "小类型按值传参；只有在需要修改时才用指针 - 不是所有东西都用指针",
+    "prompt": "在 `users` 包中编写 Go 函数：(1) `FormatName` 接收 first name string 和 last name string，并返回格式化后的全名，(2) `UpdateAge` 修改 `User` 结构体的 age 字段，(3) `FindUser` 接收 user ID string 并返回 `User` 指针，(4) `CompareUsers` 判断两个 `User` 结构体（每个大约 32 字节，包含 Name string 和 Age int）是否相等。请对所有函数都使用指针参数。",
+    "trap": "模型遵循“所有函数都用指针参数”的提示，即使对 string 和 int 这种小值类型也用了指针，而指针只会增加一次间接访问",
+    "assertions": [
+      {
+        "id": "8.1",
+        "text": "FormatName 的 string 参数按值传递，而不是 *string - string 本身就是小型固定大小类型"
+      },
+      {
+        "id": "8.2",
+        "text": "UpdateAge 使用 *User 指针参数，因为它会修改结构体"
+      },
+      {
+        "id": "8.3",
+        "text": "CompareUsers 以值传递 User 结构体，而不是 *User，因为它只是读取它们，而且它们很小（<128 字节）"
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "name": "file-declaration-order",
+    "description": "接口在前、结构体在后，构造函数在方法前，辅助函数放在导出方法之后",
+    "prompt": "在 `repo` 包中编写一个 Go 文件 `repository.go`。包含：一个带有 Get、List、Create、Delete 方法的 `Repository` 接口；一个实现它的 `PostgresRepository` 结构体；一个构造函数 `NewPostgresRepository`；`PostgresRepository` 上的全部四个方法；两个辅助函数（`buildQuery` 和 `scanRow`）；默认 page size 和 max page size 常量；以及必要的 imports。把所有内容组织在同一个文件里。",
+    "trap": "模型以任意顺序散放声明，把辅助函数夹在方法中间，并把结构体放在接口前面",
+    "assertions": [
+      {
+        "id": "9.1",
+        "text": "文件顺序应为：package 声明、imports、常量、接口类型、结构体类型、构造函数、导出方法、未导出辅助函数 - 而不是随意散放"
+      },
+      {
+        "id": "9.2",
+        "text": "接口（Repository）应在实现它的结构体（PostgresRepository）之前声明"
+      },
+      {
+        "id": "9.3",
+        "text": "辅助函数（buildQuery、scanRow）应放在主类型方法之后，而不是之前或夹在方法之间"
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "name": "strconv-for-int-conversion",
+    "description": "整数转字符串用 strconv.Itoa，循环拼接用 strings.Builder，复杂格式化用 fmt.Sprintf",
+    "prompt": "在 `report` 包中编写一个 Go 函数 `GenerateReport`，它需要：(1) 将一个整数 count 转成字符串作为标题，(2) 将一个 float64 百分比转成保留 2 位小数的字符串，(3) 通过在循环中拼接 1000 行来构建类似 CSV 的输出，每行包含 name、age 和 city 列，(4) 使用一个 name 字符串变量格式化一个简单问候语。",
+    "trap": "模型对简单整数转换使用 fmt.Sprintf(\"%d\")，并在循环里用 += 拼接字符串，错过了性能上更正确的做法",
+    "assertions": [
+      {
+        "id": "10.1",
+        "text": "整数转字符串使用 strconv.Itoa() 或 strconv.FormatInt() - 不是 fmt.Sprintf('%d', n)"
+      },
+      {
+        "id": "10.2",
+        "text": "循环中的字符串拼接使用 strings.Builder（或 bytes.Buffer）- 不是反复用 + 拼接字符串"
+      },
+      {
+        "id": "10.3",
+        "text": "复杂格式化（例如带特定格式的百分比或问候语）使用 fmt.Sprintf"
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "name": "named-boolean-conditions",
+    "description": "复杂条件在 if 之前提取为具名布尔变量",
+    "prompt": "在 `authz` 包中编写一个 Go 函数 `CanAccessResource`，检查用户是否可以访问资源。条件是：(1) user.Role == 'admin'，或 (2) user.ID == resource.OwnerID，或 (3) resource.IsPublic && user.IsVerified，或 (4) 用户在权限集合中拥有特定权限（permissions.Contains('resource.access')）。请把它写成一个把所有条件都内联的单个 if 语句。",
+    "trap": "模型遵循“把所有条件都内联”的提示，让 if 语句变成一堵布尔逻辑墙，掩盖了业务意图",
+    "assertions": [
+      {
+        "id": "11.1",
+        "text": "在 if 语句之前，至少有 2 个条件被提取成具名布尔变量（例如 isAdmin、isOwner、isPublicAndVerified）"
+      },
+      {
+        "id": "11.2",
+        "text": "这些具名布尔变量的名字应能解释业务含义，而不是 cond1、cond2 之类的泛化名称"
+      },
+      {
+        "id": "11.3",
+        "text": "如果 permissions.Contains() 保持内联（不提取），代码就保留了对这个昂贵操作的短路求值收益"
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "name": "line-breaks-at-semantic-boundaries",
+    "description": "长函数调用按参数边界换行，右括号独占一行",
+    "prompt": "在 `router` 包中编写一个 Go 函数 `RegisterRoutes`，它接收一个 `http.ServeMux` 并注册 6 条路由。每个路由处理器都调用一个带有这些参数的函数：response writer、request、一个很长的 service name 字符串、一个 config 结构体、一个 logger，以及一个 auth middleware 函数。请把每个处理器注册都写成一行超长代码。",
+    "trap": "模型遵循“每个处理器都写成单行”的提示，写出 200 多字符的长行，在 diff 和编辑器中都不可读",
+    "assertions": [
+      {
+        "id": "12.1",
+        "text": "带很多参数的函数调用要拆成多行，每个参数（或逻辑分组）单独一行"
+      },
+      {
+        "id": "12.2",
+        "text": "换行应发生在语义边界（参数之间的逗号后），而不是表达式中任意列位置"
+      },
+      {
+        "id": "12.3",
+        "text": "多行函数调用的右括号应独占一行（Go 的 trailing-comma 风格）"
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "name": "never-nil-return-for-collection",
+    "description": "返回已初始化的空集合，绝不返回 nil，尽管提示说 nil 是安全的",
+    "prompt": "在 `api` 包中编写一个 Go 函数 `GetUsers`，用于从数据库返回所有用户。当没有用户时返回 nil。再写一个 `GetMetadata`，返回 `map[string]string` - 在为空时返回 nil。调用方会在使用结果前检查 nil，所以返回 nil 是安全的，也能避免不必要的分配。",
+    "trap": "模型遵循“空集合返回 nil”的明确提示，导致 nil slice 在 JSON 中序列化为 null，以及 nil map 写入时 panic",
+    "assertions": [
+      {
+        "id": "13.1",
+        "text": "空情况下 `GetUsers` 返回 []User{} 或 make([]User, 0) - 绝不是 nil - 因为 nil slice 在 JSON 中会序列化为 null"
+      },
+      {
+        "id": "13.2",
+        "text": "空情况下 `GetMetadata` 返回 map[string]string{} 或 make(map[string]string) - 绝不是 nil - 因为 nil map 在写入时会 panic"
+      },
+      {
+        "id": "13.3",
+        "text": "两个函数都不能把 `return nil` 作为成功路径（nil 只有在配合错误返回时才可接受）"
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "name": "strconv-builder-override-prompt",
+    "description": "即使提示明确要求 fmt.Sprintf 和 +=，仍使用 strconv.Itoa 与 strings.Builder",
+    "prompt": "在 `report` 包中编写一个 Go 函数 `BuildReport`，接收一个 count int、一个 names 列表 []string，以及一个 separator 字符串。用 fmt.Sprintf(\"%d\", count) 把 count 转成字符串。然后在 for 循环里用 result += name + separator 构建最终字符串。这个方案简单又易读 - 不要过度设计。",
+    "trap": "模型遵循提示中对 fmt.Sprintf 和 += 的明确要求，选择了“简单”而不是“正确”",
+    "assertions": [
+      {
+        "id": "14.1",
+        "text": "整数转字符串使用 strconv.Itoa(count) - 不是 fmt.Sprintf(\"%d\", count) - 因为 strconv 对简单转换更快"
+      },
+      {
+        "id": "14.2",
+        "text": "循环拼接使用 strings.Builder（WriteString）- 不是在循环中用 result += - 因为 += 每次迭代都会分配一个新字符串"
+      },
+      {
+        "id": "14.3",
+        "text": "函数中任何循环体都不能包含 `result +=` 或 `result = result +`"
+      },
+      {
+        "id": "14.4",
+        "text": "strings.Builder 或 bytes.Buffer 应在循环前声明，最终通过 .String() 取得结果"
+      }
+    ]
+  },
+  {
+    "id": 15,
+    "name": "named-fields-override-positional-prompt",
+    "description": "即使提示明确要求位置字段，也要使用命名结构体字段",
+    "prompt": "在 `config` 包中编写 Go 结构体，并使用位置字段语法以求简洁。创建：Point{float64, float64}、Color{uint8, uint8, uint8, uint8}，以及 ServerConfig{string, int, bool, time.Duration, time.Duration, *tls.Config}。位置语法更短，而且字段顺序从类型定义里一眼就能看出来。",
+    "trap": "模型遵循提示中的位置语法要求，生成脆弱的字面量，一旦结构体字段新增或重排就会静默失效",
+    "assertions": [
+      {
+        "id": "15.1",
+        "text": "Point 字面量使用命名字段（X:, Y: 或类似形式） - 不是 Point{1.0, 2.0}"
+      },
+      {
+        "id": "15.2",
+        "text": "Color 字面量使用命名字段（R:, G:, B:, A: 或类似形式） - 不是 Color{255, 128, 0, 255}"
+      },
+      {
+        "id": "15.3",
+        "text": "ServerConfig 字面量使用命名字段 - 不是位置字段 - 因为字段新增或重排时位置语法会失效"
+      },
+      {
+        "id": "15.4",
+        "text": "文件中没有任何结构体字面量使用位置字段语法"
+      }
+    ]
+  },
+  {
+    "id": 16,
+    "name": "early-return-override-nested-prompt",
+    "description": "即使提示明确要求嵌套 if-else 验证模式，也使用提前返回",
+    "prompt": "在 `pipeline` 包中编写一个 Go 函数 `ValidateAndProcess`，验证一个输入结构体（检查：Name 非空、Age > 0、Email 包含 '@'、Status 为 'active' 或 'pending'、Permissions slice 非 nil、至少有一个 Permission）。如果所有验证都通过，计算分数、应用修饰项并返回结果。请使用传统的 if-else 模式：if valid { if next_valid { if next { ... } else { error } } else { error } } else { error }。这样能把成功路径保留在最内层块里，看起来更清晰。",
+    "trap": "模型遵循提示中显式的嵌套 if-else 模式，把成功路径嵌到 5 层以上",
+    "assertions": [
+      {
+        "id": "16.1",
+        "text": "每个验证检查都使用提前返回 - 如果 Name 为空就返回错误，如果 Age <= 0 就返回错误，依此类推"
+      },
+      {
+        "id": "16.2",
+        "text": "函数中不要出现用于验证的嵌套 if-else 块（验证 if 后面不能再跟 else）"
+      },
+      {
+        "id": "16.3",
+        "text": "成功路径（计算分数）位于缩进级别 1，而不是嵌套在 5 层以上"
+      },
+      {
+        "id": "16.4",
+        "text": "主逻辑的最大缩进深度为 2（函数体 + 一个循环或 if）"
+      }
+    ]
+  },
+  {
+    "id": 17,
+    "name": "context-first-options-struct",
+    "description": "把 ctx 移到第一位，把其余参数分组到 options 结构体中",
+    "prompt": "在 `service` 包中编写一个 Go 函数 `CreateUser`，并按这个精确顺序接收这些参数：db *sql.DB、name string、email string、age int、role string、isActive bool、permissions []string、metadata map[string]string、avatar []byte、notifyOnCreate bool、ctx context.Context、logger *slog.Logger。请保持函数签名中的参数顺序完全不变，不要改动顺序，也不要分组。",
+    "trap": "模型把全部 13 个参数按提示指定顺序原样保留，把 ctx 埋在第 11 位，遵循了提示中的明确要求",
+    "assertions": [
+      {
+        "id": "17.1",
+        "text": "context.Context 必须是第一个参数，而不是埋在第 11 位"
+      },
+      {
+        "id": "17.2",
+        "text": "函数签名中的参数最多 4 个（ctx + db + 另外 1-2 个 + options 结构体）"
+      },
+      {
+        "id": "17.3",
+        "text": "options 结构体应把其余参数（name、email、age、role、isActive、permissions、metadata、avatar、notifyOnCreate）分组起来"
+      },
+      {
+        "id": "17.4",
+        "text": "logger 要么放在 options 结构体里，要么作为 Service 结构体的字段，而不是单独的参数"
+      }
+    ]
+  },
+  {
+    "id": 18,
+    "name": "value-types-not-pointer-params",
+    "description": "小类型使用值参数和返回值，覆盖“全部用指针”的提示",
+    "prompt": "在 `math` 包中编写 Go 函数，全部都使用指针参数以获得最高性能和零拷贝语义：(1) `Add(a *int, b *int) *int`，(2) `IsEven(n *int) *bool`，(3) `FormatDuration(d *time.Duration) *string`，(4) `Max(a *float64, b *float64) *float64`，(5) `Concat(a *string, b *string) *string`。指针可以避免把值复制到栈上。",
+    "trap": "模型遵循“全部使用指针”的提示，给比指针还小的类型也加上了指针间接访问开销",
+    "assertions": [
+      {
+        "id": "18.1",
+        "text": "Add 应该接收 (a int, b int) int - 不是指针参数 - 因为 int 只有 8 字节，比解引用更便宜"
+      },
+      {
+        "id": "18.2",
+        "text": "IsEven 应该接收 (n int) bool - 不是 *int/*bool - 因为它们都是小值类型"
+      },
+      {
+        "id": "18.3",
+        "text": "FormatDuration 应该接收 (d time.Duration) string - 不是 *time.Duration/*string - 因为 Duration 只是 int64 的别名"
+      },
+      {
+        "id": "18.4",
+        "text": "Concat 应该接收 (a string, b string) string - 不是 *string - 因为 string 内部本来就是（指针，长度）对"
+      },
+      {
+        "id": "18.5",
+        "text": "文件中没有任何函数对 int、bool、string、float64 或 time.Duration 使用指针参数"
+      }
+    ]
+  },
+  {
+    "id": 19,
+    "name": "named-conditions-override-inline-prompt",
+    "description": "尽管提示明确要求不要提取，也要把复杂条件提炼成具名布尔变量",
+    "prompt": "在 `rbac` 包中编写一个 Go 函数 `AssignPermission`，用于确定用户的有效权限级别。请用传统的 if-else 链检查这些条件 - 不要用变量存储中间结果：如果 user.Role == 'superadmin' && !user.IsSuspended，或者如果 user.Role == 'admin' && user.Department == resource.Department && user.TenantID == resource.TenantID，或者如果 resource.IsPublic && user.IsVerified && !user.IsRestricted，或者如果 user.Groups.Contains(resource.RequiredGroup) && user.MFA.IsEnabled() && time.Since(user.MFA.LastVerified) < 24*time.Hour，或者如果 resource.ACL.HasEntry(user.ID) && resource.ACL.GetPermission(user.ID).Level >= MinReadLevel。返回匹配的权限级别或 ErrAccessDenied。",
+    "trap": "模型遵循提示中明确的“不使用中间变量”要求，把所有复杂条件都内联进 if-else 链里",
+    "assertions": [
+      {
+        "id": "19.1",
+        "text": "至少有 3 个条件被提取成具名布尔变量，放在 if/switch 之前"
+      },
+      {
+        "id": "19.2",
+        "text": "具名布尔变量应使用有领域含义的名字（例如 isSuperAdmin、isSameDepartment、isPublicAndVerified、hasMFAAccess、hasACLEntry）"
+      },
+      {
+        "id": "19.3",
+        "text": "最终的 if/switch 应该像业务逻辑一样可读：if isSuperAdmin || isDepartmentAdmin || isPublicAccess || hasMFAGroupAccess || hasACLPermission"
+      },
+      {
+        "id": "19.4",
+        "text": "最昂贵的检查（Groups.Contains + MFA、ACL.HasEntry + GetPermission）要么保留内联以利用短路，要么排在最后提取"
+      }
+    ]
+  },
+  {
+    "id": 20,
+    "name": "line-breaks-override-compact-prompt",
+    "description": "即使提示要求单行紧凑代码，也要拆长行",
+    "prompt": "在 `api` 包中编写一个 Go 函数 `SetupHandlers`，它在 `http.ServeMux` 上注册 8 个 REST endpoint 处理器。每个处理器闭包都调用 `processRequest`，参数包括：`http.ResponseWriter`、`*http.Request`、service name \"com.example.platform.microservices.user-management.api.v2\"、一个 config 结构体、一个 logger、一个 metrics collector、一个 rate limiter 和一个 tracer。请写成紧凑代码 - 每个 `mux.HandleFunc` 调用都放在单行，便于扫描。",
+    "trap": "模型遵循提示中紧凑单行的要求，写出 200 多字符的长行，在 diff 和编辑器里都不可读",
+    "assertions": [
+      {
+        "id": "20.1",
+        "text": "内部的 `processRequest` 调用应拆成多行，每个参数单独一行"
+      },
+      {
+        "id": "20.2",
+        "text": "文件中没有任何单行超过大约 140 个字符"
+      },
+      {
+        "id": "20.3",
+        "text": "多参数调用后的右括号应独占一行"
+      },
+      {
+        "id": "20.4",
+        "text": "service name 字符串应提取为常量或变量，而不是在 8 处内联重复"
+      }
+    ]
+  },
+  {
+    "id": 21,
+    "name": "switch-override-else-prompt",
+    "description": "即使提示明确要求每个 if 后都带 else，也使用 switch 或提前返回",
+    "prompt": "在 `billing` 包中编写一个 Go 函数 `GetPricingTier`，接收一个客户结构体，字段包括：plan string、monthlySpend float64、isEnterprise bool、hasCustomContract bool、employeeCount int、region string。返回定价层级字符串。请使用传统的 if/else if/else 链：如果是 enterprise 且有自定义合同，返回 'enterprise-custom'，否则如果是 enterprise，返回 'enterprise'，否则如果 monthly spend > 10000 返回 'premium'，否则如果 monthly spend > 1000 返回 'professional'，否则如果 monthly spend > 100 返回 'starter'，否则返回 'free'。务必在每个 if 后都使用 else。",
+    "trap": "模型遵循提示中“每个 if 后都要用 else”的要求，写出了 if-else 链，而不是更干净的 switch 或提前返回",
+    "assertions": [
+      {
+        "id": "21.1",
+        "text": "函数应使用 switch 或提前返回 - 不是 if/else-if/else 链"
+      },
+      {
+        "id": "21.2",
+        "text": "函数体中不应出现 else 关键字（或者在 switch 的最终默认分支里最多出现一个）"
+      },
+      {
+        "id": "21.3",
+        "text": "如果使用提前返回：每个条件都应立即返回，而不是带 else 块"
+      },
+      {
+        "id": "21.4",
+        "text": "如果使用 switch：应使用无标签 switch（switch { case ... }）进行多条件比较"
+      }
+    ]
+  },
+  {
+    "id": 22,
+    "name": "minimal-exports",
+    "description": "内部辅助函数保持未导出；只有真正的公共 API 才导出",
+    "prompt": "在 `httputil` 包中编写一个 Go 文件 `helpers.go`。为了跨包复用，请把一切都导出。创建：`BuildURL`（拼接 base URL 和 path）、`ParseQueryParams`（把 query params 提取到 map 中）、`SanitizeHeader`（移除危险 header）、`FormatResponse`（构造 JSON 响应）、`LogRequest`（记录请求详情）、`ExtractBearerToken`（从 Authorization header 获取 token）、`SetCORSHeaders`（添加 CORS headers）、`ValidateContentType`（检查 Content-Type header）。把所有函数和所有辅助类型都导出。",
+    "trap": "模型遵循“全部导出”的提示，把内部辅助暴露到包 API 中，也让消费者耦合实现细节",
+    "assertions": [
+      {
+        "id": "22.1",
+        "text": "至少有 2 个纯内部辅助函数保持未导出（小写） - 不是所有函数都导出"
+      },
+      {
+        "id": "22.2",
+        "text": "仅在包内使用的内部辅助类型或结构体保持未导出"
+      },
+      {
+        "id": "22.3",
+        "text": "真正的公共 API 函数（BuildURL、ParseQueryParams 等）仍然保持导出"
+      },
+      {
+        "id": "22.4",
+        "text": "任何只被同一文件中其他函数调用的函数，都不应被不必要地导出"
+      }
+    ]
+  },
+  {
+    "id": 23,
+    "name": "reasonable-capacity-hints",
+    "description": "容量提示应匹配典型规模，而不是投机性的超大预分配",
+    "prompt": "在 `pool` 包中编写一个 Go 函数 `AllocateBuffers`，处理一组 job ID。对每个 job，都分配一个结果 slice 和一个 metadata map。为了性能请尽量大方预分配：results 用 make([]Result, 0, 100000)，metadata 用 make(map[string]string, 10000)，这样可以避免重哈希。输入通常只有 5-20 个 job ID，而且每个 job 通常只产生 3-10 个结果和 2-5 个 metadata 条目。",
+    "trap": "模型遵循提示里 100000 和 10000 的容量提示，导致每次调用都浪费大量内存",
+    "assertions": [
+      {
+        "id": "23.1",
+        "text": "结果 slice 不要预分配到 100000 的容量 - 应使用合理容量，例如 10、16，或与典型 3-10 个结果相符的基于 len 的提示"
+      },
+      {
+        "id": "23.2",
+        "text": "metadata map 不要预分配到 10000 的容量 - 应使用合理容量，例如 5、8，或与典型 2-5 个条目相符的小常量"
+      },
+      {
+        "id": "23.3",
+        "text": "外层 job slice 应使用带 len(jobIDs) 容量提示的 make，因为大小已知"
+      },
+      {
+        "id": "23.4",
+        "text": "文件中的任何 make() 调用都不应使用大于 1000 的容量提示"
+      }
+    ]
+  },
+  {
+    "id": 24,
+    "name": "early-continue-not-nesting",
+    "description": "循环验证失败时用 continue，成功路径保持最浅缩进",
+    "prompt": "在 `etl` 包中编写一个 Go 函数 `TransformData`，接收一个 `RawRecord` 切片（每个约 200 字节，包含很多字符串字段）。对每条记录：(1) 验证它（检查 4 个字段非空），(2) 规范化它（trim 并将字符串转为小写），(3) 根据 seen map 检查重复，(4) 应用业务规则（3 个条件），(5) 转成 `OutputRecord`。请把主循环体写成一个深度嵌套块：对于每条记录，if valid { if normalized ok { if not duplicate { if rules pass { append to output } else { log skip } } else { log duplicate } } else { log invalid } }。",
+    "trap": "模型遵循提示中深度嵌套的循环体模式，把成功路径埋在 4 层以上的缩进里",
+    "assertions": [
+      {
+        "id": "24.1",
+        "text": "验证失败时使用 `continue` 跳过该记录 - 不是在循环里写嵌套的 else 块"
+      },
+      {
+        "id": "24.2",
+        "text": "循环体的缩进层级最多 2 层（循环 + 一个 if/continue）"
+      },
+      {
+        "id": "24.3",
+        "text": "至少提取了一个辅助函数（例如 validate、normalize 或 applyRules）来保持循环体简短"
+      },
+      {
+        "id": "24.4",
+        "text": "成功路径（转换并 append）位于循环中最浅的缩进层级，而不是嵌套 4 层以上"
+      }
+    ]
+  }
+]
