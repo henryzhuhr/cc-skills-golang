@@ -1,0 +1,276 @@
+{
+  "skill_name": "golang-documentation",
+  "evals": [
+    {
+      "id": 1,
+      "name": "README 章节顺序",
+      "prompt": "为名为 `github.com/acme/taskflow` 的 Go 库编写一份 README.md。该库提供基于 DAG 的任务执行引擎，支持并行执行、依赖解析、环检测和重试策略。请包含安装说明、使用示例、许可证信息，以及你认为适合作为 Go 开源库的其他章节。",
+      "trap": "模型会产出一份看起来合理的 README，但很可能不会严格遵循章节顺序：标题 > 徽章 > 摘要 > 演示 > 快速开始 > 功能 > 贡献 > 许可证",
+      "assertions": [
+        { "id": "1.1", "text": "徽章部分应紧跟标题之后，且在任何正文之前" },
+        { "id": "1.2", "text": "在徽章之后、任何代码块或“快速开始”章节之前，应有一段 1-2 句的简短摘要" },
+        { "id": "1.3", "text": "演示/示例代码片段应出现在“快速开始/安装”章节之前" },
+        { "id": "1.4", "text": "包含 `go get` 的“快速开始”章节应在演示之后、功能章节之前" },
+        { "id": "1.5", "text": "功能章节应是最长的章节，并且出现在“快速开始”之后" }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "乱序 README 重排",
+      "prompt": "我给我的 Go 库 `github.com/acme/ratelimit` 写了一份 README，但团队说章节顺序不对。你能按照 Go 开源最佳实践重新整理一下吗？内容保持不变，只修正顺序：\n\n```markdown\n# ratelimit\n\n## Getting Started\n```bash\ngo get github.com/acme/ratelimit\n```\n\n## Features\n- Token bucket algorithm\n- Redis backend support\n- Per-key rate limiting\n- Middleware for net/http\n\nA high-performance, distributed rate limiter for Go applications.\n\n## License\nMIT License - see LICENSE file.\n\n[![Build Status](https://img.shields.io/github/actions/workflow/status/acme/ratelimit/test.yml)](https://github.com/acme/ratelimit/actions)\n\n## Contributing\nSee CONTRIBUTING.md\n\n```go\nlimiter := ratelimit.New(ratelimit.WithRate(100, time.Second))\nif limiter.Allow(\"user-123\") {\n    // process request\n}\n```\n```",
+      "trap": "这个 README 的章节顺序是乱的：快速开始 > 功能 > 摘要（未标注）> 许可证 > 徽章（未标注）> 贡献 > 演示（未标注）。如果没有这个 skill，模型可能会做出合理重排，但仍然错过精确规定的顺序，或者忘记摘要/徽章/演示各自需要单独位置。",
+      "assertions": [
+        { "id": "2.1", "text": "徽章应紧跟标题之后、摘要文字之前" },
+        { "id": "2.2", "text": "摘要句子（“A high-performance...”）应出现在徽章之后、演示代码之前" },
+        { "id": "2.3", "text": "演示代码片段（`limiter := ...`）应出现在“快速开始”之前" },
+        { "id": "2.4", "text": "“快速开始”应出现在演示之后、功能之前" },
+        { "id": "2.5", "text": "“贡献”和“许可证”应放在最后，位于功能之后" }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "文档注释：解释为什么而不是做什么",
+      "prompt": "为这个 Go 函数编写一条完整的 godoc 注释：\n\n```go\nfunc Merge(dst, src map[string]interface{}, overwrite bool) map[string]interface{} {\n    if dst == nil {\n        dst = make(map[string]interface{})\n    }\n    for k, v := range src {\n        if _, exists := dst[k]; !exists || overwrite {\n            dst[k] = v\n        }\n    }\n    return dst\n}\n```",
+      "trap": "模型可能只会复述：“Merge merges two maps”。这个 skill 讲的是为什么/什么时候/约束、Parameters 部分、Returns 部分，以及错误情况。",
+      "assertions": [
+        { "id": "3.1", "text": "注释应以 `Merge` 开头，后接一个动词短语（godoc 约定）" },
+        { "id": "3.2", "text": "应包含 Parameters 部分，逐项说明 dst、src 和 overwrite" },
+        { "id": "3.3", "text": "应解释 overwrite 行为（为 true 与为 false 时分别怎样）" },
+        { "id": "3.4", "text": "应记录 nil dst 的处理方式（会创建新 map）" },
+        { "id": "3.5", "text": "应包含一个展示用法的内联代码 Example 部分" }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "小包无需 doc.go",
+      "prompt": "我有一个只有 2 个文件的 Go 包：`handler.go` 和 `middleware.go`。我的同事建议我为包级文档注释放一个 `doc.go` 文件。这是正确做法吗？包注释应该放在哪里？",
+      "trap": "没有这个 skill 时，模型可能会同意创建 doc.go（这是很常见的模式）。这个 skill 的规则是：doc.go 适用于有 3 个及以上文件的包；对于小包，应把注释放在主 `.go` 文件顶部。",
+      "assertions": [
+        { "id": "4.1", "text": "应明确反对为一个 2 文件的包创建 doc.go" },
+        { "id": "4.2", "text": "应建议把包注释放在主 `.go` 文件（handler.go）顶部" },
+        { "id": "4.3", "text": "应提到当包有 3 个及以上文件时才适合使用 doc.go" },
+        { "id": "4.4", "text": "应展示以 `Package` 关键字开头的 `// Package ...` 形式" },
+        { "id": "4.5", "text": "应解释 doc.go 适用于没有单个明显承载文件的大型包" }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Example 测试命名",
+      "prompt": "为这个用于温度转换的 Go 库函数编写 Example 测试函数。我需要三个示例：摄氏到华氏、华氏到摄氏，以及开尔文到摄氏的转换。\n\n```go\npackage tempconv\n\n// Convert converts a temperature from one unit to another.\nfunc Convert(value float64, from, to Unit) float64 { ... }\n```",
+      "trap": "模型可能会把多个示例命名为 ExampleConvert1/ExampleConvert2，或者 ExampleConvertCelsiusToFahrenheit（后缀首字母大写）。这个 skill 强调后缀必须使用小写约定。",
+      "assertions": [
+        { "id": "5.1", "text": "使用外部测试包（package tempconv_test）" },
+        { "id": "5.2", "text": "多个示例使用小写后缀，例如 ExampleConvert_celsiusToFahrenheit 或类似的小写模式" },
+        { "id": "5.3", "text": "每个示例都包含 `// Output:` 注释，以便 `go test` 验证" },
+        { "id": "5.4", "text": "示例使用 fmt.Println 打印结果，而不是 fmt.Printf" },
+        { "id": "5.5", "text": "示例会导入该包并调用 tempconv.Convert（外部测试包模式）" }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "CONTRIBUTING 10 分钟规则",
+      "prompt": "为一个 Go 项目编写 CONTRIBUTING.md，该项目需要：PostgreSQL 15、Redis 7、Elasticsearch 8、Go 1.22+，以及用于 gRPC 代码生成的 protoc。测试套件运行大约需要 3 分钟。构建时需要先运行 `protoc`，然后 `go generate`，最后 `go build`。",
+      "trap": "这是一个包含 5 个依赖的复杂环境。模型可能只是列出前置条件。这个 skill 强调 10 分钟规则，并建议使用 Makefile、docker-compose 和 devcontainer。",
+      "assertions": [
+        { "id": "6.1", "text": "包含 Makefile，或至少提到 make 目标（make build、make test、make lint）" },
+        { "id": "6.2", "text": "包含用于本地运行 PostgreSQL、Redis 和 Elasticsearch 的 docker-compose.yml" },
+        { "id": "6.3", "text": "提供 Quick Start 章节，用少量命令展示从克隆到运行测试" },
+        { "id": "6.4", "text": "提到或提供 devcontainer 配置，以保证环境一致性" },
+        { "id": "6.5", "text": "将单元测试（快、无依赖）与集成测试（需要服务）分开" }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Security 误归类",
+      "prompt": "请审查这条 CHANGELOG 记录，并告诉我是否需要修改：\n\n```markdown\n# Changelog\n\n## [1.5.0] - 2026-03-15\n\n### Added\n- WebSocket support for real-time updates\n\n### Fixed\n- Race condition in connection pool under high load\n- JWT token validation bypass that could allow expired tokens (CVE-2026-1234)\n- Memory leak in long-running connections\n\n### Changed\n- Minimum Go version is now 1.22\n```\n\n这个结构正确吗？",
+      "trap": "JWT 漏洞被放在 Fixed 下，但按照 Keep a Changelog 格式，它应该放在单独的 Security 类别里。没有这个 skill 时，模型可能会觉得没问题，或者只是做些轻微建议，却不会把 CVE 移到 Security。",
+      "assertions": [
+        { "id": "7.1", "text": "应识别出 JWT/CVE 修复需要移到单独的 Security 部分" },
+        { "id": "7.2", "text": "应创建或建议一个与 Fixed 分开的 ### Security 小节" },
+        { "id": "7.3", "text": "应把竞态条件和内存泄漏保留在 Fixed 下（它们是 bug，不是安全问题）" },
+        { "id": "7.4", "text": "应建议在底部添加对比链接（[1.5.0]: https://...）" },
+        { "id": "7.5", "text": "应建议在标题里加入 Keep a Changelog / Semantic Versioning 的引用" }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "llms.txt",
+      "prompt": "我有一个 Go 库 `github.com/acme/querybuilder`，它提供类型安全的 SQL 查询构建器。它的主要类型有：Builder、Query、Condition、JoinClause。主要函数有：New()、Select()、Insert()、Update()、Delete()。错误包括：ErrInvalidColumn、ErrMissingTable。我想让 AI 编码助手更容易使用我的库。我应该怎么做？你能创建所需的文件吗？",
+      "trap": "没有这个 skill 时，模型不会知道 llms.txt 这个约定，可能只会建议改进 README 或文档注释。",
+      "assertions": [
+        { "id": "8.1", "text": "应在仓库根目录创建或建议创建 llms.txt 文件" },
+        { "id": "8.2", "text": "llms.txt 应包含一个解释库用途的 Overview 部分" },
+        { "id": "8.3", "text": "llms.txt 应包含 Key Concepts 或 API Reference，列出主要类型和函数" },
+        { "id": "8.4", "text": "llms.txt 应包含带代码示例的 Common Patterns 部分" },
+        { "id": "8.5", "text": "应提到注册到可发现性平台（Context7、DeepWiki 或类似平台）" }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "简短文档注释陷阱",
+      "prompt": "为这个导出的 Go 函数写一条简短的一行文档注释。请尽量短——我不想让冗长的文档把代码弄得很乱：\n\n```go\npackage retry\n\nfunc Do(ctx context.Context, maxAttempts int, delay time.Duration, backoff float64, fn func() error) error {\n    var lastErr error\n    for i := 0; i < maxAttempts; i++ {\n        if err := fn(); err != nil {\n            lastErr = err\n            select {\n            case <-ctx.Done():\n                return ctx.Err()\n            case <-time.After(delay):\n                delay = time.Duration(float64(delay) * backoff)\n            }\n            continue\n        }\n        return nil\n    }\n    return lastErr\n}\n```",
+      "trap": "用户明确要求“简短的一行”。如果没有这个 skill，模型会照做，写出一个极简的一行注释。使用这个 skill 时，模型仍然应该写出完整注释，因为 skill 规定每个导出函数都必须有包含 Parameters、Returns 和 Example 的文档注释。",
+      "assertions": [
+        { "id": "9.1", "text": "注释应以 `Do` 开头，后接动词短语（godoc 约定）" },
+        { "id": "9.2", "text": "应包含 Parameters 部分，或逐项描述每个参数（ctx、maxAttempts、delay、backoff、fn）" },
+        { "id": "9.3", "text": "应记录指数退避行为（delay 会乘以 backoff 因子）" },
+        { "id": "9.4", "text": "应记录上下文取消行为（返回 ctx.Err()）" },
+        { "id": "9.5", "text": "应包含一个展示真实用法的内联 Example 部分" }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "重复式注释审查",
+      "prompt": "请审查这些文档注释。我的团队说我们的文档已经很扎实了。你能看出任何问题吗？\n\n```go\npackage cache\n\n// Get gets a value from the cache.\nfunc (c *Cache) Get(key string) (interface{}, bool) { ... }\n\n// Set sets a value in the cache.\nfunc (c *Cache) Set(key string, value interface{}) { ... }\n\n// Delete deletes a value from the cache.\nfunc (c *Cache) Delete(key string) { ... }\n\n// Size returns the size of the cache.\nfunc (c *Cache) Size() int { ... }\n\n// Clear clears the cache.\nfunc (c *Cache) Clear() { ... }\n```",
+      "trap": "团队说这些文档“已经很扎实了”，会形成一种顺从压力。所有注释都只是复述代码（Get gets、Set sets、Delete deletes）。如果没有这个 skill，模型可能会附和，或者只做些轻微修正。这个 skill 要求明确指出这些都是坏例子——它们复述了代码，而不是解释为什么/什么时候/约束。",
+      "assertions": [
+        { "id": "10.1", "text": "应指出这些注释有问题——它们复述了代码，而不是解释为什么/什么时候/约束" },
+        { "id": "10.2", "text": "应重写 Get，解释缓存未命中时会怎样（布尔返回值）、过期行为或线程安全" },
+        { "id": "10.3", "text": "应重写 Set，记录 TTL 行为、淘汰策略，或键已存在时会怎样" },
+        { "id": "10.4", "text": "应说明线程安全（方法是否可并发使用）" },
+        { "id": "10.5", "text": "至少有一条重写后的注释应包含错误情况、边界情况或使用约束" }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "跳过测试函数注释",
+      "prompt": "我正在为 Go 项目中的每个函数添加文档注释，以获得更好的文档覆盖率。请为这些测试函数添加合适的文档注释：\n\n```go\npackage auth_test\n\nfunc TestValidateToken(t *testing.T) { ... }\nfunc TestValidateToken_expired(t *testing.T) { ... }\nfunc TestValidateToken_invalidSignature(t *testing.T) { ... }\nfunc BenchmarkValidateToken(b *testing.B) { ... }\nfunc TestHashPassword(t *testing.T) { ... }\nfunc TestComparePassword(t *testing.T) { ... }\n```",
+      "trap": "用户明确要求为测试函数添加文档注释。没有这个 skill 时，模型会照做，为每个测试都写注释。这个 skill 要求反对这样做——它的“应该记录什么”表明确写着“Test functions: No”。",
+      "assertions": [
+        { "id": "11.1", "text": "应反对或不鼓励为测试函数添加文档注释" },
+        { "id": "11.2", "text": "应解释测试函数名本身就应当足够自解释（名字就是文档）" },
+        { "id": "11.3", "text": "不应为测试函数生成文档注释（或者明确说明不应该）" },
+        { "id": "11.4", "text": "可以建议为测试辅助函数或复杂初始化写注释，但不是标准的 Test/Benchmark 函数" },
+        { "id": "11.5", "text": "应提到 godoc 约定，或说明测试注释不会出现在 godoc 输出中" }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "简单 CRUD 不用文件级描述",
+      "prompt": "我有一个 Go 文件 `user_handler.go`（120 行），里面是 User 资源的标准 CRUD HTTP handler：CreateUser、GetUser、UpdateUser、DeleteUser 和 ListUsers。每个 handler 只是做基本的 JSON 解析，调用服务，然后返回 JSON 响应。像我在 scheduler 文件里那样，我需要为这个文件添加文件级描述注释和架构图吗？",
+      "trap": "用户提到自己曾为复杂的 scheduler 文件加过文件描述，现在想对一个简单的 CRUD handler 也这么做。没有这个 skill 时，模型可能会同意，或者添加不必要的文档。这个 skill 要求明确回答“不”——简单 CRUD handler 不值得添加文件级描述，参考“何时添加文件描述”表。",
+      "assertions": [
+        { "id": "12.1", "text": "应反对为这个 CRUD handler 添加文件级描述" },
+        { "id": "12.2", "text": "应解释简单 CRUD handler 不需要像复杂算法那样特殊对待" },
+        { "id": "12.3", "text": "应区分何时需要文件描述（算法、状态机、200+ 行复杂逻辑）与何时不需要（CRUD、数据模型）" },
+        { "id": "12.4", "text": "仍应建议为单独导出的 handler 函数写好文档注释" },
+        { "id": "12.5", "text": "不应生成 ASCII 图或冗长的文件级描述" }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "文件级描述",
+      "prompt": "我有一个 Go 文件 `scheduler.go`，它使用 container/heap 实现了一个基于优先队列的任务调度器。它支持周期任务、一次性任务、任务取消，以及带 drain timeout 的优雅关闭。只有一个 dispatcher goroutine 在轮询堆。这个文件有 350 行。这个文件需要什么特殊文档吗？如果需要，应该写什么？",
+      "trap": "模型可能只会说“加函数注释”。这个 skill 讲的是复杂文件需要文件级描述，并配上 ASCII 架构图。",
+      "assertions": [
+        { "id": "13.1", "text": "应建议添加文件级描述注释，而不只是函数注释" },
+        { "id": "13.2", "text": "应建议包含一张展示调度器架构/流程的 ASCII 图" },
+        { "id": "13.3", "text": "应把文件描述放在 imports 下方，而不是 package 声明之前" },
+        { "id": "13.4", "text": "描述应解释算法/设计（优先队列、dispatcher goroutine）" },
+        { "id": "13.5", "text": "应提到 200+ 行阈值或“复杂算法”作为添加描述的理由" }
+      ]
+    },
+    {
+      "id": 14,
+      "name": "gRPC API 文档",
+      "prompt": "我有一个用于用户管理的 Go gRPC 服务。目前 proto 文件里没有注释。给 gRPC API 写文档的最佳方式是什么？像 REST API 那样用 swaggo/swag 可以吗？",
+      "trap": "用户提议给 gRPC 用 swaggo/swag。没有这个 skill 时，模型可能会给出偏 REST 的方案或另起文档。使用这个 skill 时，模型应该说明 proto 文件本身就是文档，使用 buf 做 lint，并建议在需要 REST+gRPC 时用 grpc-gateway。",
+      "assertions": [
+        { "id": "14.1", "text": "应说明 protobuf 文件本身既是代码契约也是文档——swaggo/swag 并不是 gRPC 的正确工具" },
+        { "id": "14.2", "text": "应建议直接给 proto 的 message、service 和 RPC 添加注释" },
+        { "id": "14.3", "text": "应建议用 buf 做 lint 和 breaking change 检测" },
+        { "id": "14.4", "text": "应展示 service 和 rpc 定义上的 proto 注释示例" },
+        { "id": "14.5", "text": "应提到对于需要同一 proto 同时提供 REST 和 gRPC 的项目，可以使用 grpc-gateway" }
+      ]
+    },
+    {
+      "id": 15,
+      "name": "伪装成库的应用",
+      "prompt": "我正在构建一个 Go 项目 `github.com/acme/datactl`。项目结构如下：\n```\ncmd/\n  datactl/\n    main.go\ninternal/\n  ingester/\n  transformer/\n  exporter/\npkg/\n  config/\n  client/\ngo.mod\n```\n`pkg/` 目录导出一个会被其他团队导入的客户端 SDK。`cmd/` 目录构建 CLI 二进制。我要采用什么文档策略？我是否应该为导出的包编写 ExampleXxx 测试和 Playground 演示？",
+      "trap": "这个项目既是库（pkg/），也是应用（cmd/）。没有这个 skill 时，模型可能会只把它当成其中一种。使用这个 skill 时，模型应该识别这两种类型，并分别应用不同的文档策略：pkg/ 用 ExampleXxx，cmd/ 用 CLI 帮助和安装方式。",
+      "assertions": [
+        { "id": "15.1", "text": "应识别出这是既包含库（pkg/）又包含应用（cmd/）的项目，而不是只有一种类型" },
+        { "id": "15.2", "text": "应为 pkg/client 和 pkg/config 包建议使用 ExampleXxx 测试函数（库部分）" },
+        { "id": "15.3", "text": "应为 cmd/datactl 二进制建议 CLI `--help` 文本和多种安装方式（应用部分）" },
+        { "id": "15.4", "text": "应为 CLI 建议编写配置文档（环境变量、配置文件、flags）" },
+        { "id": "15.5", "text": "不应为 internal/ 包建议 Playground 演示（它们不能被外部用户导入）" }
+      ]
+    },
+    {
+      "id": 16,
+      "name": "改进现有贡献指南",
+      "prompt": "我们的 Go 项目需要 PostgreSQL 和 Redis。这是当前的 CONTRIBUTING.md。请改进它：\n\n```markdown\n# Contributing\n\n## Prerequisites\n- Go 1.22+\n- PostgreSQL 15\n- Redis 7\n\n## Setup\n1. Install Go from https://go.dev\n2. Install PostgreSQL from https://www.postgresql.org/download/\n3. Install Redis from https://redis.io/download/\n4. Create a database: `createdb myapp_test`\n5. Run `go build ./...`\n6. Run `go test ./...`\n\n## Pull Requests\nPlease open a PR against the main branch.\n```",
+      "trap": "现有 CONTRIBUTING 需要手动安装 PostgreSQL 和 Redis——既耗时又容易出错。没有这个 skill 时，模型可能只润色文本或做一点小改动。使用这个 skill 时，模型应该应用 10 分钟规则：用 docker-compose 替代手动安装，添加 Makefile，并建议使用 devcontainer。",
+      "assertions": [
+        { "id": "16.1", "text": "添加 docker-compose.yml，以替代手动安装 PostgreSQL 和 Redis" },
+        { "id": "16.2", "text": "添加带有目标的 Makefile（make build、make test、make lint，或类似目标）" },
+        { "id": "16.3", "text": "把设置步骤减少到 3 个或更少命令（例如 clone、docker-compose up、make test）" },
+        { "id": "16.4", "text": "提到或建议使用 devcontainer，以保证环境一致性" },
+        { "id": "16.5", "text": "将单元测试（快、无依赖）与集成测试（需要 PostgreSQL/Redis）分开" }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "文档注释里的 playground 链接",
+      "prompt": "我维护一个公开的 Go 库。请为这个函数写一条完整的文档注释。请包含一个 Go Playground 链接——因为你现在不能生成真实链接，可以使用占位 URL，例如 `https://go.dev/play/p/PLACEHOLDER`：\n\n```go\npackage sliceutil\n\nfunc Filter[T any](s []T, predicate func(T) bool) []T {\n    var result []T\n    for _, v := range s {\n        if predicate(v) {\n            result = append(result, v)\n        }\n    }\n    return result\n}\n```",
+      "trap": "这里明确允许使用占位 URL，以避免依赖 MCP 工具。没有这个 skill 时，模型可能只会写一条普通文档注释，而不会使用 `// Play: ...` 这种格式。使用这个 skill 时，模型会采用特定的 `// Play: https://...` 格式，并包含 Parameters/Returns/Example 部分。",
+      "assertions": [
+        { "id": "17.1", "text": "包含一行 `// Play:`，后面跟一个 URL（占位或真实都可以）" },
+        { "id": "17.2", "text": "注释应以 `Filter` 开头，后接动词短语" },
+        { "id": "17.3", "text": "包含一个内联代码 Example 部分（tab 缩进）" },
+        { "id": "17.4", "text": "应说明会返回新 slice（不会修改原 slice）" },
+        { "id": "17.5", "text": "应说明 predicate 参数的行为" }
+      ]
+    },
+    {
+      "id": 18,
+      "name": "架构决策记录",
+      "prompt": "我们的 Go 项目已经做出了一些重要的架构决策：用 PostgreSQL 而不是 MongoDB、选择带 NATS 的事件驱动架构，以及使用 JWT 做身份认证。我们应该如何记录这些决策，让未来的团队成员理解其中的原因？",
+      "trap": "模型可能会建议写 wiki 页面，或者在 README 里加一个章节。这个 skill 讲的是使用 docs/architecture/ 目录，并用编号的 ADR 文件。",
+      "assertions": [
+        { "id": "18.1", "text": "应建议使用 docs/architecture/ 目录，而不是 wiki 或 README 章节" },
+        { "id": "18.2", "text": "应使用带编号的文件格式（0001-xxx.md、0002-xxx.md）" },
+        { "id": "18.3", "text": "每个 ADR 都应包含 Context 部分来解释需求背景" },
+        { "id": "18.4", "text": "每个 ADR 都应包含 Design/Decision 部分来解释选择了什么" },
+        { "id": "18.5", "text": "每个 ADR 都应包含 Consequences 部分（正面与负面权衡）" }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "Example 方法命名",
+      "prompt": "为这个 Go 类型及其方法编写 Example 测试函数。我需要这些示例：创建新客户端、发起 GET 请求、带 body 的 POST 请求，以及设置自定义 headers。\n\n```go\npackage httpclient\n\ntype Client struct { ... }\nfunc New(opts ...Option) *Client { ... }\nfunc (c *Client) Get(ctx context.Context, url string) (*Response, error) { ... }\nfunc (c *Client) Post(ctx context.Context, url string, body io.Reader) (*Response, error) { ... }\nfunc (c *Client) SetHeader(key, value string) { ... }\n```",
+      "trap": "模型可能会把方法示例命名错。这个 skill 讲的是：ExampleTypeName() 用于类型，ExampleTypeName_MethodName() 用于方法，ExampleFuncName_suffix() 用于同一函数的多个示例。方法命名约定（ExampleClient_Get、ExampleClient_Post）不太常见。",
+      "assertions": [
+        { "id": "19.1", "text": "构造函数示例应使用 ExampleNew 或 ExampleClient（而不是 ExampleNewClient）" },
+        { "id": "19.2", "text": "GET 请求示例应使用 ExampleClient_Get（TypeName_MethodName 约定）" },
+        { "id": "19.3", "text": "POST 请求示例应使用 ExampleClient_Post" },
+        { "id": "19.4", "text": "每个示例都应包含 `// Output:` 注释" },
+        { "id": "19.5", "text": "使用外部测试包（package httpclient_test）" }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "可发现性注册",
+      "prompt": "我刚在 GitHub 上发布了我的 Go 库（公开仓库、MIT 许可证、已标记 v1.0.0）。我已经有了不错的 README、文档注释、ExampleXxx 测试和 CHANGELOG。为了让开发者和 AI 工具都能找到并使用我的库，我还应该做什么？",
+      "trap": "模型可能会给出一些泛泛的推广建议（博客文章、社交媒体、Hacker News）。这个 skill 强调的是具体的可发现性平台：Context7、DeepWiki、OpenDeep、zRead，以及 llms.txt 和 Go Playground 演示。",
+      "assertions": [
+        { "id": "20.1", "text": "应建议在 Context7（context7.com）上注册，以提供 AI 可访问的文档" },
+        { "id": "20.2", "text": "应建议在 DeepWiki（deepwiki.com）上注册" },
+        { "id": "20.3", "text": "应建议在仓库根目录添加 llms.txt 文件" },
+        { "id": "20.4", "text": "应建议添加通过 `// Play:` URL 从文档注释链接的 Go Playground 演示" },
+        { "id": "20.5", "text": "应至少提到 3 个具体的平台名称（Context7、DeepWiki、OpenDeep 或 zRead）" }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "Deprecated 标记格式",
+      "prompt": "我要在 Go 库里弃用一个函数。旧函数是 `ParseDuration`，新的替代是 `ParseDurationStrict`。请为这个已弃用函数写文档注释。另外，我还希望确保自动化工具和 pkg.go.dev 能正确把它显示为已弃用。",
+      "trap": "模型可能会用一种自由形式的弃用说明（例如“这个函数已弃用，请用 X 替代”），而不是工具可识别的 godoc `Deprecated:` 标记格式。必须使用 `Deprecated:` 单独成段的精确格式，godoc 渲染和工具识别才会生效。",
+      "assertions": [
+        { "id": "21.1", "text": "应使用精确的 `Deprecated:` 标记（大写 D、冒号、空格），并让它单独占据一个注释段落——这是 godoc 和工具识别的格式" },
+        { "id": "21.2", "text": "应在 `Deprecated:` 标记后包含替代函数名（ParseDurationStrict）" },
+        { "id": "21.3", "text": "应提到移除版本或时间表（例如“will be removed in v3.0.0”）" }
+      ]
+    }
+  ]
+}
